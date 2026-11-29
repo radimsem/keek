@@ -1,7 +1,7 @@
 use super::{
     CardSpot, SessionInfo, ShowTarget, SlotId, Still, ViewerCommand,
     checklist_view::{self, ChecklistOpen},
-    end_card,
+    evidence_open::{self, Evidence},
     focus_card::{CardPointer, FocusCard},
     footer_view::{self, FooterButton, Hover, SessionColour},
     rail_card::RailCard,
@@ -330,25 +330,39 @@ impl State {
             FooterButton::Resume => ViewerCommand::Resume(name.clone()),
             FooterButton::Done => ViewerCommand::Done(name.clone()),
             FooterButton::Dismiss => ViewerCommand::Dismiss(name.clone()),
-            FooterButton::OpenVideo | FooterButton::OpenFolder => {
-                if let SessionState::Ended(end) = &card.snapshot.state {
-                    let path = if action == FooterButton::OpenVideo {
-                        &end.verification
-                    } else {
-                        &end.folder
-                    };
-                    if let Some(path) = path {
-                        end_card::open(path);
-                    }
-                }
-                return;
-            }
+            FooterButton::OpenVideo => return Self::open_evidence(card, Evidence::Video),
+            FooterButton::OpenFolder => return Self::open_evidence(card, Evidence::Folder),
         };
         if let Some(commands) = &self.commands
             && let Err(error) = commands.try_send(command)
         {
             tracing::warn!(%error, "Session Footer command could not be delivered");
         }
+    }
+
+    fn open_evidence(card: &Card, evidence: Evidence) {
+        let SessionState::Ended(end) = &card.snapshot.state else {
+            return;
+        };
+        let note = match &card.surfaces {
+            Surfaces::Focus(focus) => focus.end_note(),
+            Surfaces::Rail(_) => None,
+        };
+        evidence_open::open(
+            end,
+            evidence,
+            std::path::Path::exists,
+            &evidence_open::DefaultApp,
+            move |result| {
+                let error = result.err().map(|error| error.to_string());
+                if let Some(error) = &error {
+                    tracing::warn!(%error, "Could not open Session Evidence");
+                }
+                if let Some(note) = note {
+                    note.show(error.as_deref());
+                }
+            },
+        );
     }
 
     fn show(&self, target: ShowTarget) {

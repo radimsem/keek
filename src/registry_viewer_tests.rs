@@ -145,6 +145,49 @@ async fn dismiss_before_the_finished_actor_is_processed_does_not_leave_a_card() 
 }
 
 #[tokio::test]
+async fn an_ended_card_points_at_the_filed_raw_recording() {
+    let mut h = Harness::new(1);
+    let name = h.open(h.worktree("raw")).await;
+    std::fs::write(
+        h.registry
+            .dependencies
+            .sessions_dir
+            .join(name.to_string())
+            .join("recording.mp4"),
+        b"recording",
+    )
+    .unwrap();
+    h.mark(&name).await;
+    let (reply, _answer) = oneshot::channel();
+    h.registry
+        .handle(
+            Request::CloseSession {
+                session: name.clone(),
+                summary: "done".into(),
+            },
+            reply,
+            None,
+        )
+        .await;
+    h.registry.tasks.join_next().await.unwrap().unwrap();
+    let state = h
+        .registry
+        .sessions
+        .get(&name)
+        .unwrap()
+        .events
+        .borrow()
+        .state
+        .clone();
+    let SessionState::Ended(end) = state else {
+        panic!("missing ended state")
+    };
+    let raw = end.raw.expect("the ended card names the Raw Recording");
+    assert!(raw.to_string_lossy().ends_with("_raw.mp4"));
+    assert_eq!(std::fs::read(raw).unwrap(), b"recording");
+}
+
+#[tokio::test]
 async fn dismissing_the_last_card_frees_its_slot_and_lets_the_daemon_go_idle() {
     let mut h = Harness::new(1);
     let viewer = Arc::new(ViewerEvents::default());

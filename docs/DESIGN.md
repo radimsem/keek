@@ -296,6 +296,7 @@ Corners follow Hyprland's 8px rounding everywhere keek draws a container: Verdic
 - **Icons:** Pass a check in a circle, Needs fixes an exclamation in a circle, Partly verified a half-filled circle, and an Incomplete Session a dashed circle with a pause.
 - **Checklist:** one row per Check with a 16px glyph (tick, cross, dash, open circle), the Check's text, an "added" tag when the Verifier added it, and its comment beneath in Parchment Comment.
 - **Rendering:** title and percentage on one line, a 6px Harbor Blue progress bar beneath.
+- **Open note:** when Open video or Open folder fails, a divider and one 13px Parchment line close the panel, beneath the checklist, saying what happened, why and what to do next ("Couldn't open the video: no player is set for MP4. Set one with xdg-mime, or use Open folder."). It carries no outcome colour, by the Outcome Palette Rule, and stays until an open succeeds or the card is dismissed. *(my call)*
 
 ### Rail card
 - **Character:** one session at a glance; the whole card is a button that shows the session ("Show billing"). No other controls.

@@ -92,6 +92,10 @@ impl FocusCard {
         card
     }
 
+    pub fn end_note(&self) -> Option<end_card::EndNote> {
+        self.end_card.as_ref().and_then(end_card::EndCard::note)
+    }
+
     pub fn update_end(&mut self, snapshot: &SessionSnapshot, geometry: CardGeometry) {
         end_card::update_slot(&mut self.end_card, &self.body, snapshot, geometry);
         if self.end_card.is_some() {

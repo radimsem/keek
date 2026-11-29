@@ -480,7 +480,7 @@ pub fn for_session(
         buttons: match &snapshot.state {
             SessionState::Ended(ended) => {
                 let mut buttons = Vec::new();
-                if ended.verification.is_some() {
+                if ended.verification.is_some() || ended.raw.is_some() {
                     buttons.push(FooterButton::OpenVideo);
                 }
                 if ended.folder.is_some() {

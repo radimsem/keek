@@ -96,6 +96,7 @@ impl Actor {
             revision: self.revision.clone(),
             attempt: None,
             verification: None,
+            raw: None,
             folder: None,
             video_length: Millis(0),
             actions: timeline
@@ -187,6 +188,7 @@ impl Actor {
                         card.verification = value["evidence"]["verification"]
                             .as_str()
                             .map(PathBuf::from);
+                        card.raw = value["evidence"]["raw"].as_str().map(PathBuf::from);
                         card.folder = value["evidence"]["report"]
                             .as_str()
                             .and_then(|path| std::path::Path::new(path).parent())
