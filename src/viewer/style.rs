@@ -39,7 +39,7 @@ pub fn install_style() {
          .paused-title {{color:{yellow};font-size:15px;font-weight:700;}}
          window.footer button.checked-toggle {{
              background:transparent;color:{foreground};border:1px solid transparent;border-radius:6px;
-             font-weight:400;padding:8px 10px;margin:0 -10px;
+             font-weight:400;padding:8px 10px;margin:-9px -10px;
          }}
          window.footer button.checked-toggle:hover, window.footer button.checked-toggle.open {{
              background:mix({background},{accent},0.08);border-color:mix({accent},{background},0.14);

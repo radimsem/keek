@@ -39,6 +39,7 @@ impl FooterContent {
         let flexible = gtk::Box::new(gtk::Orientation::Horizontal, 24);
         flexible.set_homogeneous(true);
         flexible.set_hexpand(true);
+        flexible.set_valign(gtk::Align::Center);
         flexible.append(&identity);
         flexible.append(&status);
         row.append(&flexible);
@@ -177,6 +178,7 @@ pub(super) fn label(text: &str, class: &str) -> gtk::Label {
 fn column(title: &str, value: &str, width: i32) -> (gtk::Box, gtk::Label, gtk::Label) {
     let column = gtk::Box::new(gtk::Orientation::Vertical, 4);
     column.set_size_request(width, -1);
+    column.set_valign(gtk::Align::Center);
     let title = label(title, "dim");
     let value = label(value, "value");
     column.append(&title);
