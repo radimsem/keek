@@ -33,7 +33,8 @@ fn spot_surface(
         HoverSpot::LeftOf { x, top } => (x, top),
         HoverSpot::Above { x, bottom: _ } => (x, 0),
     };
-    let window = panel_surface(monitor, x, y, width, child);
+    // Both panels open over the focused Session Window, so they stay above windows.
+    let window = panel_surface(monitor, Layer::Overlay, x, y, width, child);
     if let HoverSpot::Above { bottom, .. } = spot {
         window.set_anchor(Edge::Top, false);
         window.set_anchor(Edge::Bottom, true);
@@ -45,11 +46,12 @@ fn spot_surface(
 pub(super) fn locked_surface(monitor: &gtk::gdk::Monitor, spot: NoteSpot) -> gtk::Window {
     let text = wrapping_label(LOCKED_NOTE);
     text.add_css_class("rail-locked-note");
-    panel_surface(monitor, spot.x, spot.top, spot.width, &text)
+    panel_surface(monitor, Layer::Bottom, spot.x, spot.top, spot.width, &text)
 }
 
 fn panel_surface(
     monitor: &gtk::gdk::Monitor,
+    layer: Layer,
     x: i32,
     y: i32,
     width: i32,
@@ -57,7 +59,7 @@ fn panel_surface(
 ) -> gtk::Window {
     let window = surface(
         monitor,
-        Layer::Overlay,
+        layer,
         "keek-rail",
         Slot {
             x,

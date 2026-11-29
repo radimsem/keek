@@ -39,7 +39,8 @@ impl RailCard {
         show: impl Fn() + 'static,
         hover: impl Fn(bool) + 'static,
     ) -> Self {
-        let window = surface(monitor, Layer::Top, "keek-rail", rect);
+        // The bottom layer lets a window the developer opens on `keek` cover the rail.
+        let window = surface(monitor, Layer::Bottom, "keek-rail", rect);
         window.add_css_class("rail-surface");
         let (widget, parts) = rail_card_widget(view, colour);
         parts
