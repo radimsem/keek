@@ -426,7 +426,11 @@ impl Registry {
         };
         match opened {
             Ok((actor, mailbox)) => {
-                self.tasks.spawn(actor.run(mailbox, reply));
+                let span = tracing::info_span!("session", session = %actor.name);
+                self.tasks.spawn(tracing::Instrument::instrument(
+                    actor.run(mailbox, reply),
+                    span,
+                ));
             }
             Err(error) => {
                 let _ = reply.send(Response::Refused {

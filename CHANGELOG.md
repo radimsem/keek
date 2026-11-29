@@ -22,6 +22,7 @@ What changed in each keek release, for a person who uses it. The format follows 
 - The Check in progress is now a blue-outlined tick with a dot in its centre, the same size as the other ticks, in place of a ring that sat off-centre.
 - A long Check or comment wraps inside the Verdict panel, so the panel keeps its width and stays centred instead of stretching across the Session Window.
 - A window you open on the Agents Workspace, such as the Evidence folder or a Verification Video, now covers the rail cards instead of sitting under them.
+- A session whose recording fails to stop cleanly keeps its Verdict when the video still plays, instead of being filed as Incomplete. keek's log names the session on every recording warning.
 
 ## 0.2.0 - 2026-11-24
 

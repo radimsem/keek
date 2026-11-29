@@ -27,6 +27,29 @@ async fn close_writes_the_timeline_and_closes_the_driver_when_stop_recording_fai
     assert_eq!(timeline.events().len(), 2);
 }
 
+#[tokio::test]
+async fn a_failed_stop_with_a_readable_recording_keeps_the_verdict() {
+    let root = tempfile::tempdir().unwrap();
+    let actor = start_actor(root.path(), "app_12-00-00", true).await;
+    call(&actor, "click").await;
+    std::fs::write(actor.folder.recording(), b"raw recording").unwrap();
+    let events = actor.events.clone();
+    let Response::Closed(value) = finish(actor).await else {
+        panic!("expected Closed")
+    };
+    assert_eq!(value["verdict"], "Pass");
+    assert!(value.get("incomplete").is_none());
+    let report = std::fs::read_to_string(value["evidence"]["report"].as_str().unwrap()).unwrap();
+    assert!(report.contains("## Verdict"), "{report}");
+    let SessionState::Ended(card) = &events.borrow().state else {
+        panic!("no ended card")
+    };
+    assert_eq!(
+        card.end,
+        SessionEnd::Verdict(crate::checklist::Verdict::Pass)
+    );
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_stuck_stop_times_out_and_closes_the_driver() {
     let root = tempfile::tempdir().unwrap();
