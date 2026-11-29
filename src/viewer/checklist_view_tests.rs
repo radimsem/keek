@@ -103,10 +103,10 @@ fn hovering_previews_clicking_pins_and_clicking_again_closes() {
     let mut open = ChecklistOpen::default();
     let mut seen = Vec::new();
     for pointer in [
-        Pointer::Enter,
+        Pointer::Enter(ON_CHECKED),
         Pointer::Click,
         Pointer::Leave,
-        Pointer::Enter,
+        Pointer::Enter(ON_CHECKED),
         Pointer::Click,
         Pointer::Leave,
     ] {
@@ -124,6 +124,71 @@ fn hovering_previews_clicking_pins_and_clicking_again_closes() {
             ChecklistOpen::Closed,
         ]
     );
+}
+
+const ON_CHECKED: Position = Position(40, 30);
+
+fn after_all(checklist: Checklist, pointers: &[Pointer]) -> Checklist {
+    pointers
+        .iter()
+        .fold(checklist, |checklist, &pointer| checklist.after(pointer))
+}
+
+#[test]
+fn showing_the_workspace_closes_a_pinned_checklist() {
+    let pinned = after_all(
+        Checklist::default(),
+        &[Pointer::Enter(ON_CHECKED), Pointer::Click],
+    );
+    assert_eq!(pinned.open(), ChecklistOpen::Pinned);
+    assert_eq!(pinned.shown().open(), ChecklistOpen::Closed);
+}
+
+#[test]
+fn after_a_show_a_pointer_resting_on_checked_neither_previews_nor_pins() {
+    let shown = Checklist::default().shown();
+    for pointers in [
+        &[Pointer::Enter(ON_CHECKED)][..],
+        &[Pointer::Click],
+        &[Pointer::Enter(ON_CHECKED), Pointer::Click],
+        &[
+            Pointer::Enter(ON_CHECKED),
+            Pointer::Motion(ON_CHECKED),
+            Pointer::Click,
+        ],
+    ] {
+        assert_eq!(
+            after_all(shown, pointers).open(),
+            ChecklistOpen::Closed,
+            "{pointers:?}"
+        );
+    }
+}
+
+#[test]
+fn after_a_show_moving_over_checked_previews_and_a_click_pins() {
+    let moved = after_all(
+        Checklist::default().shown(),
+        &[
+            Pointer::Enter(ON_CHECKED),
+            Pointer::Motion(Position(41, 30)),
+        ],
+    );
+    assert_eq!(moved.open(), ChecklistOpen::Previewing);
+    assert_eq!(moved.after(Pointer::Click).open(), ChecklistOpen::Pinned);
+}
+
+#[test]
+fn after_a_show_leaving_checked_lets_the_next_enter_preview() {
+    let reentered = after_all(
+        Checklist::default().shown(),
+        &[
+            Pointer::Enter(ON_CHECKED),
+            Pointer::Leave,
+            Pointer::Enter(ON_CHECKED),
+        ],
+    );
+    assert_eq!(reentered.open(), ChecklistOpen::Previewing);
 }
 
 #[test]

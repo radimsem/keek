@@ -98,11 +98,16 @@ impl Surfaces {
                                 }
                                 CardPointer::Body(_) => return,
                                 CardPointer::Checked(pointer) => {
+                                    let before = focus.checklist.open();
                                     focus.checklist = if open {
                                         focus.checklist.after(pointer)
                                     } else {
-                                        ChecklistOpen::Closed
+                                        focus.checklist.closed()
                                     };
+                                    // Checked reports every pointer motion, and most change nothing.
+                                    if focus.checklist.open() == before {
+                                        return;
+                                    }
                                 }
                             }
                             card.draw();
@@ -191,8 +196,8 @@ impl Card {
         focus.draw(
             &self.focus_view(focus.hover),
             SessionColour::for_slot(self.info.slot),
-            checklist_view::toggle(&self.snapshot, focus.checklist),
-            checklist_view::for_focus(&self.snapshot, &self.info.goal, focus.checklist),
+            checklist_view::toggle(&self.snapshot, focus.checklist.open()),
+            checklist_view::for_focus(&self.snapshot, &self.info.goal, focus.checklist.open()),
         );
     }
 
@@ -264,13 +269,18 @@ impl Card {
         match self.spot {
             CardSpot::Focus(_) => {
                 if let Surfaces::Focus(focus) = &mut self.surfaces {
-                    let reset = !shown && (focus.hover != Hover::Away || focus.checklist.is_open());
-                    if reset {
+                    let appearing = shown && !focus.is_shown();
+                    let reset_checklist = !shown || appearing;
+                    let redraw = (!shown && focus.hover != Hover::Away)
+                        || (reset_checklist && focus.checklist.open().is_open());
+                    if !shown {
                         focus.hover = Hover::Away;
-                        focus.checklist = ChecklistOpen::Closed;
+                    }
+                    if reset_checklist {
+                        focus.checklist = focus.checklist.shown();
                     }
                     focus.set_visible(shown, &self.snapshot);
-                    if reset {
+                    if redraw {
                         self.draw();
                     }
                 }
