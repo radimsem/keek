@@ -1,5 +1,5 @@
 use super::{
-    checklist_view::{ChecklistOpen, Pointer},
+    checklist_view::{ChecklistOpen, Pointer, Position},
     footer_actions::FooterActions,
     footer_view::{CheckedView, FooterButton, FooterView, StateLabel, Tick},
 };
@@ -55,7 +55,9 @@ impl FooterContent {
         checked.connect_clicked(move |_| click(Pointer::Click));
         let motion = gtk::EventControllerMotion::new();
         let enter = pointer.clone();
-        motion.connect_enter(move |_, _, _| enter(Pointer::Enter));
+        motion.connect_enter(move |_, x, y| enter(Pointer::Enter(Position::at(x, y))));
+        let moved = pointer.clone();
+        motion.connect_motion(move |_, x, y| moved(Pointer::Motion(Position::at(x, y))));
         motion.connect_leave(move |_| pointer(Pointer::Leave));
         checked.add_controller(motion);
         row.append(&checked);

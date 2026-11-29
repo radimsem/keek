@@ -1,5 +1,5 @@
 use super::{
-    checklist_view::{self, ChecklistOpen, ChecklistPanel, Pointer},
+    checklist_view::{self, Checklist, ChecklistOpen, ChecklistPanel, Pointer},
     end_card,
     footer_content::FooterContent,
     footer_view::{self, FooterButton, FooterView, Hover, SessionColour},
@@ -17,7 +17,7 @@ use std::cell::RefCell;
 
 pub(super) struct FocusCard {
     pub hover: Hover,
-    pub checklist: ChecklistOpen,
+    pub checklist: Checklist,
     monitor: gtk::gdk::Monitor,
     footer_slot: Slot,
     panel: RefCell<Option<OpenPanel>>,
@@ -77,7 +77,7 @@ impl FocusCard {
 
         let mut card = Self {
             hover: Hover::Away,
-            checklist: ChecklistOpen::Closed,
+            checklist: Checklist::default(),
             monitor: monitor.clone(),
             footer_slot: geometry.footer,
             panel: RefCell::new(None),
@@ -142,6 +142,10 @@ impl FocusCard {
         let window = rail_panels::checklist_surface(&self.monitor, spot, &view);
         window.set_visible(true);
         *open = Some(OpenPanel { spot, view, window });
+    }
+
+    pub fn is_shown(&self) -> bool {
+        self.surface.is_visible()
     }
 
     pub fn set_visible(&self, shown: bool, snapshot: &SessionSnapshot) {
