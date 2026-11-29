@@ -83,3 +83,68 @@ fn live_an_open_failure_note_shows_at_the_foot_of_the_panel_and_wraps() {
     note.show(None);
     assert!(!row.is_visible());
 }
+#[test]
+fn a_path_keeps_its_leading_slash_with_its_first_segment() {
+    let text =
+        "Couldn't open the folder: /home/dev/x no longer exists. Look for it under /home/dev.";
+    let heads: Vec<&str> = path_heads(text)
+        .into_iter()
+        .map(|head| &text[head])
+        .collect();
+    assert_eq!(heads, ["/h", "/h"]);
+    assert!(
+        path_heads("Couldn't open the video: Operation not supported. Try Open folder.").is_empty()
+    );
+}
+#[test]
+#[ignore = "needs a Wayland display for GTK"]
+fn live_a_note_never_strands_a_paths_leading_slash_at_a_line_end() {
+    use crate::viewer::evidence_open::OpenError;
+    gtk::init().expect("GTK starts on the developer's display");
+    crate::viewer::style::install_style();
+    let (panel, _, _, note) = panel(long_view(), card((1712, 1300)));
+    let note = note.expect("an ended panel has a note row");
+    let label = panel
+        .last_child()
+        .and_then(|row| row.last_child())
+        .and_downcast::<gtk::Label>()
+        .expect("the note row ends in its label");
+    let dir = "/home/dev/Videos/keek/invoices/2026-11-29";
+    let notes = [
+        OpenError::VideoMoved {
+            file: "invoices_12-57-17_pass_verification.mp4".into(),
+            dir: dir.into(),
+        },
+        OpenError::FolderMoved {
+            path: dir.into(),
+            parent: "/home/dev/Videos/keek/invoices".into(),
+        },
+        OpenError::NoFileManager { path: dir.into() },
+        OpenError::FolderLaunch {
+            reason: "Operation not supported".into(),
+            path: dir.into(),
+        },
+    ];
+    let mut stranded = Vec::new();
+    for error in notes {
+        note.show(Some(&error.to_string()));
+        // The panel is 720px at most; every narrower width moves the breaks.
+        for width in (240..=720).step_by(2) {
+            let (_, height, _, _) = label.measure(gtk::Orientation::Vertical, width);
+            label.allocate(width, height, -1, None);
+            let layout = label.layout();
+            let text = layout.text();
+            for line in layout.lines_readonly() {
+                let start = line.start_index() as usize;
+                let shown = text[start..start + line.length() as usize].trim_end();
+                if shown.ends_with(" /") || shown == "/" {
+                    stranded.push(format!("{width}px: {shown}"));
+                }
+            }
+        }
+    }
+    assert!(
+        stranded.is_empty(),
+        "a line ends in a path's leading slash: {stranded:#?}"
+    );
+}

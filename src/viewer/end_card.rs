@@ -120,10 +120,41 @@ pub struct EndNote {
 impl EndNote {
     pub fn show(&self, text: Option<&str>) {
         if let (Some(row), Some(label)) = (self.row.upgrade(), self.text.upgrade()) {
-            label.set_text(text.unwrap_or_default());
+            let shown = text.unwrap_or_default();
+            label.set_text(shown);
+            label.set_attributes(Some(&unbroken_path_heads(shown)));
             row.set_visible(text.is_some());
         }
     }
+}
+/// Byte ranges holding each absolute path's leading "/" and the character after it.
+/// Pango may break a line after any "/", which would leave that slash alone at a line end.
+fn path_heads(text: &str) -> Vec<std::ops::Range<usize>> {
+    text.match_indices('/')
+        .filter(|&(at, _)| {
+            text[..at]
+                .chars()
+                .next_back()
+                .is_none_or(char::is_whitespace)
+        })
+        .filter_map(|(at, _)| {
+            let next = text[at + 1..]
+                .chars()
+                .next()
+                .filter(|c| !c.is_whitespace())?;
+            Some(at..at + 1 + next.len_utf8())
+        })
+        .collect()
+}
+fn unbroken_path_heads(text: &str) -> gtk::pango::AttrList {
+    let attrs = gtk::pango::AttrList::new();
+    for head in path_heads(text) {
+        let mut keep = gtk::pango::AttrInt::new_allow_breaks(false);
+        keep.set_start_index(u32::try_from(head.start).unwrap_or(u32::MAX));
+        keep.set_end_index(u32::try_from(head.end).unwrap_or(u32::MAX));
+        attrs.insert(keep);
+    }
+    attrs
 }
 impl Drop for EndCard {
     fn drop(&mut self) {
