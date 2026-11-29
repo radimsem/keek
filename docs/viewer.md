@@ -80,6 +80,8 @@ A rail card shows:
 - The Project, branch and elapsed time; one state line (the last Action, "Needs you" and the reason, or the Verdict); "2 of 4" with the tick squares, where the first unmarked Check is marked in progress as in the footer; and the session's shortcut keys, `Super` `F2` for the second session, once that bind exists.
 - On hover, a panel to its left with the goal and each Check's text and outcome, the one being checked tagged "checking".
 
+Rail cards and the line under the rail sit on the bottom layer, so a window the developer opens on `keek` covers them. Only the hover panel stays above windows, since it opens over the focused Session Window.
+
 A rail card is one button and has no others. Clicking it swaps its session with the focused one; an ended card brings its full end card to focus. Take control and everything else the Session Footer offers, including ending a session by hand, are reached by showing the session first.
 
 A Help Request turns its rail card orange. The session does not swap in by itself: activating the notification switches to the `keek` workspace and shows that session.
