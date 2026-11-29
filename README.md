@@ -141,9 +141,9 @@ hl.define_submap("keek", function()
   hl.bind("SUPER + Escape", hl.dsp.submap("reset"))
   hl.bind("SUPER + Tab", hl.dsp.submap("keek-away"))
 end)
--- Super+F1 to Super+F4 show session 1 to 4 while the Agents Workspace is active.
+-- Super+Ctrl+Alt+1 to 4 show session 1 to 4 while the Agents Workspace is active.
 for n = 1, 4 do
-  hl.bind("SUPER + F" .. n, function()
+  hl.bind("SUPER + CTRL + ALT + code:" .. (9 + n), function()
     local workspace = hl.get_active_workspace()
     if workspace and workspace.name == "keek" then
       hl.dispatch(hl.dsp.event("keek-show " .. n))
@@ -157,7 +157,7 @@ end
 |---|---|---|
 | `Super` `Esc` | Done: hands a Takeover back to the Verifier | Press the Done button. Your own shortcuts stay live during a Takeover. |
 | `Super` `Tab` | Step away from a Takeover to use your own desktop | Press the Step away button |
-| `Super` `F1` to `F4` | Shows that session in the focus slot | Click its rail card |
+| `Super` `Ctrl` `Alt` `1` to `4` | Shows that session in the focus slot | Click its rail card |
 
 Omarchy's defaults leave these keys free. keek reads your binds and shows a shortcut on screen only once it is bound. To remove the shortcuts, delete everything from `-- keek-start` to `-- keek-end`.
 
