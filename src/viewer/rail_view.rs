@@ -64,7 +64,7 @@ pub struct RailCardView {
     pub line: String,
     pub verdict: Option<StateLabel>,
     pub checked: Option<CheckedView>,
-    pub keys: Option<[String; 2]>,
+    pub keys: Option<[String; 4]>,
     pub still: Option<String>,
     pub accessible: String,
     pub locked: bool,
@@ -94,28 +94,30 @@ pub enum HoverMark {
 }
 
 const SHORTCUTS: usize = 4;
+// Hyprland's modmask bits: Super 64, Ctrl 4, Alt 8.
+const SUPER_CTRL_ALT: u64 = 76;
 
-/// The Super+F1 to Super+F4 binds the developer has added; keek ships none.
+/// The Super+Ctrl+Alt+1 to Super+Ctrl+Alt+4 binds the developer has added; keek ships none.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ShowKeys([bool; SHORTCUTS]);
 
 impl ShowKeys {
     pub fn from_binds(binds: &serde_json::Value) -> Self {
         Self(std::array::from_fn(|index| {
-            crate::hypr::has_super_bind(binds, "", &function_key(index + 1))
+            crate::hypr::has_number_bind(binds, SUPER_CTRL_ALT, index + 1)
         }))
     }
 
-    fn keys(self, slot: super::SlotId) -> Option<[String; 2]> {
-        self.0
-            .get(slot.0)
-            .copied()?
-            .then(|| ["Super".into(), function_key(slot.0 + 1)])
+    fn keys(self, slot: super::SlotId) -> Option<[String; 4]> {
+        self.0.get(slot.0).copied()?.then(|| {
+            [
+                "Super".into(),
+                "Ctrl".into(),
+                "Alt".into(),
+                (slot.0 + 1).to_string(),
+            ]
+        })
     }
-}
-
-fn function_key(number: usize) -> String {
-    format!("F{number}")
 }
 
 pub fn rail_locked<'a>(snapshots: impl IntoIterator<Item = &'a SessionSnapshot>) -> bool {

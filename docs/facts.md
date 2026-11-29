@@ -56,7 +56,7 @@ What the sandbox needs beyond its plan:
 - The plugin's `cua-input-v3-2.sock` lives under `$XDG_RUNTIME_DIR/hypr/<signature>/` and has to fit in `sun_path`. With a 25-character runtime folder it can't open, `hyprctl plugin list` still shows the plugin as loaded, and every `foreground` click fails with `production Hyprland input plugin is unavailable`. An 18-character folder fits, so keek always uses `/run/user/<uid>` inside the sandbox. Checked on 2026-11-01 with the versions above.
 - Hyprland's Xwayland sets its own `DISPLAY`, never the host's. keek turns it off, which is what makes `DISPLAY` absent.
 - `misc.disable_watchdog_warning` keeps Hyprland's warning out of the video.
-- A hidden nested window needs a `render_unfocused` window rule to keep rendering, and then records at the host's `misc:render_unfocused_fps` (15 by default). A visible window recorded at the monitor's refresh rate in the [session rail spike](#session-rail-spike-results).
+- A hidden nested window needs a `render_unfocused` window rule to keep rendering, and then records at the host's `misc:render_unfocused_fps` (15 by default), on 0.56.2 and again on [0.57.2](#on-hyprland-0572). A visible window recorded at the monitor's refresh rate in the [session rail spike](#session-rail-spike-results).
 - A Session Window's client pid on the host is that of the process that made the connection.
 - Every input tool in 0.38.0 takes `delivery_mode`, with `background` as its default (`click`, `double_click`, `right_click`, `type_text`, `press_key`, `hotkey`, `scroll`, `drag`, `set_value`). `foreground` was run for `click` and `type_text`, and the driver requires `get_window_state` before pixel clicks.
 - Driver variables, from `health_report` with each one removed: `CUA_DRIVER_RS_ENABLE_WAYLAND`, `WAYLAND_DISPLAY` and `XDG_RUNTIME_DIR` turn it degraded. Removing `HYPRLAND_INSTANCE_SIGNATURE` or `DBUS_SESSION_BUS_ADDRESS` still reports ok, but `health_report` doesn't test input.
@@ -284,6 +284,32 @@ Run on 2026-11-23 with Hyprland 0.56.2 and the pinned Cua Driver, in a real keek
 - **Application Not Responding.** The dialog seen under load in the harness runs above did not appear in the real session. keek has no handling for it.
 
 keek's session rail builds on this: a rail session's Session Window waits on the `keek-rail` workspace and its card shows a `grim -T` still taken every 3 s.
+
+### On Hyprland 0.57.2
+
+Checked on 2026-11-29 with Hyprland 0.57.2 (`11cbc6c`), aquamarine 0.16.0, Chromium 158 and the pinned Cua Driver, after the host moved from 0.56.2 on 2026-11-27. `misc:render_unfocused_fps` was 15.
+
+What the source says, comparing the `v0.56.2` and `v0.57.2` tags:
+
+- The render-unfocused timer (`Renderer.cpp`) is unchanged: every `1000 / render_unfocused_fps` ms it releases one queued commit and sends frame callbacks to each `render_unfocused` window that `shouldRenderWindow` says isn't drawn. `shouldRenderWindow` is unchanged too.
+- 0.57 adds `render:not_shown_fifo_lock`, default `always` (0). A commit with a FIFO barrier from a surface nobody sees is now held until presented, `render_unfocused` windows included unless the option is `ignore_unfocused`. For a hidden window the timer above is what releases it. 0.56 dropped the lock once the barrier cleared.
+
+Measured, each Raw Recording through `wf-recorder --no-damage -c libx264 -x yuv420p`:
+
+| Setup | Result |
+| --- | --- |
+| A bare nested Hyprland with mpv `testsrc2`, on `keek`, on `keek-rail` as keek places it, and on `keek-rail` after the focus spot | 15.00 to 15.02 fps for each, longest gap 72 ms |
+| The same on `keek-rail`, moved there at map time at 1690x1298 and 1691x1298, with a `grim -T` still every 2.5 s | 15.00 to 15.38 fps |
+| Three nested windows at once, one on `keek` and two on `keek-rail`, with mpv, a Chromium canvas, or nothing drawing | 14.75 to 15.14 fps for each |
+| The host rule disabled and created again while recording, as a second daemon's first open does | 15.09 fps for both windows |
+| Two real Agent Sessions on keek's own build, one in focus and one on the rail ([`live_rail_recording.rs`](../tests/live_rail_recording.rs) in its first form) | focus 469 frames over 32.8 s (14.25 fps), rail 314 frames over 21.4 s (14.59 fps) |
+| Four real Agent Sessions opened at once, one in focus and three on the rail (`live_sessions_opened_together_record_in_focus_and_on_the_rail`) | 11.64 to 12.73 fps for each |
+
+So on 0.57.2 a rail window keeps recording at about `render_unfocused_fps`, as on 0.56.2.
+
+The developer's own daemon agrees, on build `48082c2` from 2026-11-29T11:31Z: `invoices_12-57-17` stayed on the rail for its whole run and recorded 10,110 frames over 658.4 s (15.4 fps), and `invoices_12-28-05`, in focus, recorded 322 frames over 21.2 s (15.2 fps).
+
+Not explained: on 2026-11-29 from 08:08 to 08:12 UTC, an installed 0.2.0 daemon, built 2026-11-27T13:47Z, ran six `invoices` sessions with live Verifiers, up to four at once, which two clients opened within seconds of each other. The session in focus recorded 677 frames over 45.3 s. Every rail session got one frame per rail still instead, 3 to 4 s apart: 25 frames over 72.0 s, 9 over 29.0 s, 7 over 21.0 s and 5 over 12.3 s. The setups above didn't reproduce it, and two `invoices` sessions at once on the same daemon at 09:05 UTC recorded 15.3 and 15.4 fps. `render:not_shown_fifo_lock` was left at its default, and setting it to `ignore_unfocused` wasn't tried.
 
 ### Not run
 

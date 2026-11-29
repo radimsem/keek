@@ -77,7 +77,7 @@ A rail session's Session Window waits on the `keek-rail` workspace, which nobody
 A rail card shows:
 
 - A still of the Session Window with its age ("Still · 3 s ago"). keek takes one every 3 s with `grim -T` on the host, from the window's stable id, and keeps it beside the end-card frames, outside the session folder. It never goes through Cua Driver, so it is in neither the Action Log nor the Session Timeline. An ended card shows its last frame.
-- The Project, branch and elapsed time; one state line (the last Action, "Needs you" and the reason, or the Verdict); "2 of 4" with the tick squares, where the first unmarked Check is marked in progress as in the footer; and the session's shortcut keys, `Super` `F2` for the second session, once that bind exists.
+- The Project, branch and elapsed time; one state line (the last Action, "Needs you" and the reason, or the Verdict); "2 of 4" with the tick squares, where the first unmarked Check is marked in progress as in the footer; and the session's shortcut keys, `Super` `Ctrl` `Alt` `2` for the second session, once that bind exists.
 - On hover, a panel to its left with the goal and each Check's text and outcome, the one being checked tagged "checking".
 
 Rail cards and the line under the rail sit on the bottom layer, so a window the developer opens on `keek` covers them. Only the hover panel stays above windows, since it opens over the focused Session Window.
@@ -88,13 +88,14 @@ A Help Request turns its rail card orange. The session does not swap in by itsel
 
 While a Takeover runs or is paused, its session stays in focus. The rail cards are dimmed and do nothing, and a line under the rail reads "Other sessions unlock when you press Done." Shortcuts and notifications don't swap either.
 
-Super+F1 to Super+F4 show the matching session while `keek` is the active workspace, once the developer adds the binds below beside the `keek` submap; keek ships none. Omarchy binds no function key with Super, so Super+number keeps switching workspaces. Each bind emits a Hyprland custom event, `keek-show <n>`, that keek reads from the event socket; on any other workspace the bind does nothing. keek acts on the event on any workspace, so the workspace check lives in the bind. A new session takes the lowest number not in use and keeps it while it moves between the focus slot and the rail. The number of a session that has left goes to the next session that opens, so the numbers don't always follow opening order. A developer who added the earlier Super+1 to Super+4 snippet removes it, so Omarchy's workspace binds come back. *(my call)*
+Super+Ctrl+Alt+1 to Super+Ctrl+Alt+4 show the matching session while `keek` is the active workspace, once the developer adds the binds below beside the `keek` submap; keek ships none. Omarchy binds no number with Super+Ctrl+Alt, so Super+number keeps switching workspaces and the function row stays free for keyboards that use it, such as to switch a Bluetooth host. The binds name the number row by keycode (`code:10` to `code:13`), as Omarchy's workspace binds do, so they work on any keyboard layout. Each bind emits a Hyprland custom event, `keek-show <n>`, that keek reads from the event socket; on any other workspace the bind does nothing. keek acts on the event on any workspace, so the workspace check lives in the bind. A new session takes the lowest number not in use and keeps it while it moves between the focus slot and the rail. The number of a session that has left goes to the next session that opens, so the numbers don't always follow opening order. A developer who added the earlier Super+1 to Super+4 snippet removes it, so Omarchy's workspace binds come back. *(my call)*
 
-A rail card shows its `Super` `F<n>` keys only while `hyprctl binds -j` lists a Super+F<n> bind outside any submap, so a card never names a shortcut that does nothing. keek reads the binds when the viewer starts and on each workspace change, so a bind added and reloaded elsewhere shows the next time the developer switches to `keek`.
+A rail card shows its `Super` `Ctrl` `Alt` `<n>` keys only while `hyprctl binds -j` lists a bind outside any submap with exactly Super, Ctrl and Alt held (modmask 76) on keycode `9 + n` or key `n`, so a card never names a shortcut that does nothing. A bind with another set of modifiers, such as Omarchy's Super+number, doesn't count. keek reads the binds when the viewer starts and on each workspace change, so a bind added and reloaded elsewhere shows the next time the developer switches to `keek`.
 
 ```lua
+-- Super+Ctrl+Alt+1 to 4 show session 1 to 4 while the Agents Workspace is active.
 for n = 1, 4 do
-  hl.bind("SUPER + F" .. n, function()
+  hl.bind("SUPER + CTRL + ALT + code:" .. (9 + n), function()
     local workspace = hl.get_active_workspace()
     if workspace and workspace.name == "keek" then
       hl.dispatch(hl.dsp.event("keek-show " .. n))
@@ -218,7 +219,7 @@ The widget reads the Bar State, a file keek publishes at `$XDG_RUNTIME_DIR/keek/
 
 | Field | Meaning |
 |---|---|
-| `n` | The session's number, the one its Super+F key and `keek-show <n>` use. A new session can reuse a freed number, so `n` order isn't always opening order. |
+| `n` | The session's number, the one its Super+Ctrl+Alt key and `keek-show <n>` use. A new session can reuse a freed number, so `n` order isn't always opening order. |
 | `project`, `branch` | The Project name and the worktree's git branch. `branch` is `null` when keek can't read one. |
 | `color` | The session's cursor colour as a hex string. |
 | `opened_at` | When the session opened, in UTC (RFC 3339). |

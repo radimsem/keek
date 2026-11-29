@@ -96,7 +96,10 @@ fn a_rail_card_shows_project_branch_elapsed_state_ticks_and_its_shortcut() {
         checked.ticks,
         vec![Tick::Passed, Tick::InProgress, Tick::Unmarked]
     );
-    assert_eq!(view.keys, Some(["Super".to_owned(), "F2".to_owned()]));
+    assert_eq!(
+        view.keys,
+        Some(["Super", "Ctrl", "Alt", "2"].map(String::from))
+    );
     assert_eq!(view.still.as_deref(), Some("Still · 3 s ago"));
     assert_eq!(view.accessible, "Show billing");
     assert!(!view.locked);
@@ -133,7 +136,7 @@ fn only_the_first_four_sessions_have_a_shortcut() {
     let keys = bound(&[1, 2, 3, 4, 5]);
     assert_eq!(
         for_rail(&info(3), &working(), at(42), None, false, keys).keys,
-        Some(["Super".to_owned(), "F4".to_owned()])
+        Some(["Super", "Ctrl", "Alt", "4"].map(String::from))
     );
     assert_eq!(
         for_rail(&info(4), &working(), at(42), None, false, keys).keys,
@@ -141,20 +144,23 @@ fn only_the_first_four_sessions_have_a_shortcut() {
     );
 }
 
-fn bound(numbers: &[u8]) -> ShowKeys {
+fn bound(numbers: &[u64]) -> ShowKeys {
     let binds: Vec<_> = numbers
         .iter()
-        .map(|n| serde_json::json!({"submap": "", "key": format!("F{n}"), "modmask": 64}))
+        .map(|n| serde_json::json!({"submap": "", "key": "", "keycode": 9 + n, "modmask": 76}))
         .collect();
     ShowKeys::from_binds(&serde_json::Value::from(binds))
 }
 
 #[test]
-fn a_rail_card_shows_its_shortcut_only_once_its_super_function_key_is_bound() {
+fn a_rail_card_shows_its_shortcut_only_once_its_super_ctrl_alt_number_is_bound() {
     for (keys, expected) in [
         (ShowKeys::default(), None),
         (bound(&[1, 3]), None),
-        (bound(&[2]), Some(["Super".to_owned(), "F2".to_owned()])),
+        (
+            bound(&[2]),
+            Some(["Super", "Ctrl", "Alt", "2"].map(String::from)),
+        ),
     ] {
         assert_eq!(
             for_rail(&info(1), &working(), at(42), None, false, keys).keys,
@@ -164,16 +170,21 @@ fn a_rail_card_shows_its_shortcut_only_once_its_super_function_key_is_bound() {
 }
 
 #[test]
-fn only_a_super_function_key_bind_outside_any_submap_counts_as_bound() {
-    for (submap, key, mask, expected) in [
-        ("", "F2", 64, true),
-        ("", "f2", 65, true),
-        ("keek", "F2", 64, false),
-        ("", "F2", 0, false),
-        ("", "2", 64, false),
-        ("", "F12", 64, false),
+fn only_a_super_ctrl_alt_number_bind_outside_any_submap_counts_as_bound() {
+    for (submap, key, keycode, mask, expected) in [
+        ("", "", 11, 76, true),
+        ("", "2", 0, 76, true),
+        ("keek", "", 11, 76, false),
+        ("", "", 11, 64, false),
+        ("", "", 11, 68, false),
+        ("", "", 11, 77, false),
+        ("", "F2", 0, 76, false),
+        ("", "F2", 0, 64, false),
+        ("", "", 12, 76, false),
     ] {
-        let binds = serde_json::json!([{"submap": submap, "key": key, "modmask": mask}]);
+        let binds = serde_json::json!([
+            {"submap": submap, "key": key, "keycode": keycode, "modmask": mask}
+        ]);
         assert_eq!(
             for_rail(
                 &info(1),
@@ -186,7 +197,7 @@ fn only_a_super_function_key_bind_outside_any_submap_counts_as_bound() {
             .keys
             .is_some(),
             expected,
-            "{submap:?} {key} {mask}"
+            "{submap:?} {key:?} {keycode} {mask}"
         );
     }
 }

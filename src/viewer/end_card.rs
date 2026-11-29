@@ -169,7 +169,7 @@ pub(super) fn load_frame(picture: &gtk::Picture, path: PathBuf) -> gtk::glib::Jo
 }
 
 pub fn update_slot(
-    card: &mut Option<EndCard>,
+    card: &mut Option<Box<EndCard>>,
     body: &gtk::Overlay,
     snapshot: &SessionSnapshot,
     geometry: crate::slots::CardGeometry,
@@ -177,7 +177,7 @@ pub fn update_slot(
     match card {
         Some(end) => end.update(snapshot),
         None => {
-            *card = EndCard::new(snapshot, geometry);
+            *card = EndCard::new(snapshot, geometry).map(Box::new);
             body.set_child(card.as_ref().map(|end| &end.overlay));
         }
     }

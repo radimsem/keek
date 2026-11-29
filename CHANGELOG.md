@@ -13,7 +13,7 @@ What changed in each keek release, for a person who uses it. The format follows 
 
 ### Changed
 
-- Switch sessions with Super+F1 to Super+F4, so Super+number switches workspaces on the Agents Workspace too. Remove the Super+1 to Super+4 snippet from your Hyprland config and add the new one from the viewer docs.
+- Switch sessions with Super+Ctrl+Alt+1 to Super+Ctrl+Alt+4, so Super+number keeps switching workspaces and the function row stays free. Remove the Super+1 to Super+4 snippet from your Hyprland config and add the new one from the viewer docs.
 
 ### Fixed
 
@@ -23,6 +23,7 @@ What changed in each keek release, for a person who uses it. The format follows 
 - A long Check or comment wraps inside the Verdict panel, so the panel keeps its width and stays centred instead of stretching across the Session Window.
 - A window you open on the Agents Workspace, such as the Evidence folder or a Verification Video, now covers the rail cards instead of sitting under them.
 - When Open video or Open folder can't open its file, such as Evidence you moved or a video with no player set, the end card says why and what to do next, in place of doing nothing. Open video also opens the Raw Recording when keek could not render a Verification Video.
+- A session whose recording fails to stop cleanly keeps its Verdict when the video still plays, instead of being filed as Incomplete. keek's log names the session on every recording warning.
 
 ## 0.2.0 - 2026-11-24
 
