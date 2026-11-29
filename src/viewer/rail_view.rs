@@ -144,21 +144,6 @@ pub fn for_rail(
         | ControlState::Takeover { .. }
         | ControlState::HandBack { .. } => None,
     };
-    let checks = snapshot
-        .checks
-        .iter()
-        .zip(check_ticks(snapshot))
-        .map(|(check, tick)| HoverCheck {
-            text: check.text.clone(),
-            mark: match tick {
-                Tick::Passed => HoverMark::Passed,
-                Tick::Failed => HoverMark::Failed,
-                Tick::Skipped => HoverMark::Skipped,
-                Tick::Unmarked => HoverMark::Unmarked,
-                Tick::InProgress => HoverMark::Checking,
-            },
-        })
-        .collect();
     let still = still_taken.filter(|_| verdict.is_none()).map(|taken| {
         let seconds = (now - taken).num_seconds().max(0);
         if seconds < 60 {
@@ -181,10 +166,28 @@ pub fn for_rail(
         locked,
         hover: RailHover {
             goal: footer.goal,
-            checks,
+            checks: hover_checks(snapshot),
             hint: "Click to show this session.",
         },
     }
+}
+
+pub(super) fn hover_checks(snapshot: &SessionSnapshot) -> Vec<HoverCheck> {
+    snapshot
+        .checks
+        .iter()
+        .zip(check_ticks(snapshot))
+        .map(|(check, tick)| HoverCheck {
+            text: check.text.clone(),
+            mark: match tick {
+                Tick::Passed => HoverMark::Passed,
+                Tick::Failed => HoverMark::Failed,
+                Tick::Skipped => HoverMark::Skipped,
+                Tick::Unmarked => HoverMark::Unmarked,
+                Tick::InProgress => HoverMark::Checking,
+            },
+        })
+        .collect()
 }
 
 #[cfg(test)]

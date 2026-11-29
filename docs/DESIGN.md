@@ -224,7 +224,7 @@ The Session Footer is a single row, 16px side padding, 24px between columns, cen
 
 1. Identity block (grows): arrow glyph, project, branch on line one; goal on line two. Branch and goal truncate with an ellipsis.
 2. State column (up to 560px, shrinks first): state label over its detail line.
-3. Checked column (190px): "Checked" over "2 of 4" and its ticks. Hidden when the session has no Checks yet.
+3. Checked column (190px): "Checked" and a chevron over "2 of 4" and its ticks. Hidden when the session has no Checks yet.
 4. Elapsed column (96px): "Elapsed" while running, "Ran" once ended.
 5. Actions (400px, right-aligned).
 
@@ -265,10 +265,21 @@ Corners follow Hyprland's 8px rounding everywhere keek draws a container: Verdic
 ### Checked ticks
 - **Shape:** 10px squares, 2px radius, 4px apart, after "2 of 4".
 - **Outcomes:** passed is a filled green square, failed a filled coral square, skipped a yellow outline with a dash, unmarked a dim parchment outline.
-- **In progress:** while the Verifier works, the first unmarked Check's tick keeps its size but swaps the dim outline for a Harbor Blue one, with a 4px Harbor Blue dot centred inside, 3px from the outline on every side. Nothing is drawn over the square, so the row doesn't shift when the mark moves on. Not during a Help Request, a Takeover or after the session ends. A rail card marks the tick the same way.
+- **In progress:** while the Verifier works, the first unmarked Check's tick keeps its dim outline and size, gains a 1px Harbor Blue ring 2px outside it, and a 4px Harbor Blue dot centred inside. The ring is an outline, so the row doesn't shift when the mark moves on. Not during a Help Request, a Takeover or after the session ends. A rail card marks the tick the same way.
 - **In a Check list:** the row in progress is bold and carries a "checking" tag: 11px Harbor Blue Text in a pill with a 1px Harbor Blue outline at 65%.
 - **Overflow:** at most 8 ticks, then "+n".
 - **Accessible name:** "2 passed, 1 failed, 1 skipped, 0 not checked yet".
+
+### Checked toggle
+- **Shape:** the Checked column as a button: 8px by 10px padding pulled out by a matching negative margin, so the text stays in place, 6px radius, 1px transparent border, and a 10px chevron after "Checked" that points up while the checklist is open.
+- **Hover and open:** border Harbor Blue mixed 14% toward Bar Navy, background Bar Navy mixed 8% toward Harbor Blue (#6ba7d8 and #1f4a6a on the default theme).
+- **Running only:** once the session stops running the column loses its chevron and takes no pointer.
+
+### Running checklist panel
+- **Placement:** 500px wide, 10px above the Session Footer, its right edge on the Checked toggle's right edge, never left of the footer.
+- **Style:** the rail card hover panel's: Bar Navy, 2px Border Active, 8px radius, 16px by 18px padding, 12px between blocks. No shadow.
+- **Content:** "Verification Checklist" in 13px bold with "2 of 4" right-aligned in Parchment Dim, the goal in Parchment Dim, a 1px divider in Parchment at 16%, the hover panel's Check rows, then an 11px Parchment Dim note: "Click Checked to keep it open." while previewed, "Click Checked again to close." while pinned.
+- **Row in progress:** tinted Harbor Blue at 10% with a 6px radius, its mark a Harbor Blue ring with a centred dot, bold text and the "checking" tag.
 
 ### Buttons
 - **Shape:** 40px tall, 8px radius, 12px bold label.

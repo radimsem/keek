@@ -30,7 +30,17 @@ pub(super) fn style(theme: &Theme) -> String {
              color:{blue_text};font-size:11px;border:1px solid alpha({accent},0.65);
              border-radius:999px;padding:1px 7px;
          }}
-         .rail-locked-note {{padding:10px 14px;}}",
+         .rail-locked-note {{padding:10px 14px;}}
+         .checklist-title {{font-size:13px;font-weight:700;}}
+         .checklist-note {{font-size:11px;}}
+         .running-checklist separator {{background:alpha({foreground},0.16);min-height:1px;}}
+         .running-checklist .checking-row {{
+             background:alpha({accent},0.10);border-radius:6px;margin:0 -8px;padding:6px 8px;
+         }}
+         .running-checklist .rail-check-mark.checking {{
+             border-radius:999px;box-shadow:inset 0 0 0 1px {accent};
+             background-image:radial-gradient(circle closest-side, {accent} 2px, transparent 2px);
+         }}",
         background = theme.background,
         foreground = theme.foreground,
         border = theme.border,

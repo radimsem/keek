@@ -1,22 +1,44 @@
 use super::{
+    checklist_view::{self, ChecklistOpen, ChecklistPanel, Pointer},
     end_card,
     footer_content::FooterContent,
     footer_view::{self, FooterButton, FooterView, Hover, SessionColour},
-    paused_card,
+    paused_card, rail_panels,
+    rail_view::HoverSpot,
     ui::{primary_click, surface},
 };
-use crate::{ipc::SessionSnapshot, slots::CardGeometry};
+use crate::{
+    ipc::SessionSnapshot,
+    slots::{CardGeometry, Slot},
+};
 use gtk4::{self as gtk, prelude::*};
 use gtk4_layer_shell::{Layer, LayerShell};
+use std::cell::RefCell;
 
 pub(super) struct FocusCard {
     pub hover: Hover,
+    pub checklist: ChecklistOpen,
+    monitor: gtk::gdk::Monitor,
+    footer_slot: Slot,
+    panel: RefCell<Option<OpenPanel>>,
     footer: gtk::Window,
     surface: gtk::Window,
     paused: gtk::Window,
     body: gtk::Overlay,
     content: FooterContent,
     end_card: Option<end_card::EndCard>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum CardPointer {
+    Body(Hover),
+    Checked(Pointer),
+}
+
+struct OpenPanel {
+    spot: HoverSpot,
+    view: ChecklistPanel,
+    window: gtk::Window,
 }
 
 impl FocusCard {
@@ -27,7 +49,7 @@ impl FocusCard {
         snapshot: &SessionSnapshot,
         activate: impl Fn(FooterButton) + 'static,
         activate_body: impl Fn() + Clone + 'static,
-        hover: impl Fn(Hover) + 'static,
+        pointer: impl Fn(CardPointer) + 'static,
     ) -> Self {
         let footer = surface(monitor, Layer::Top, "keek-footer", geometry.footer);
         let surface = surface(monitor, Layer::Bottom, "keek-footer", geometry.body);
@@ -38,20 +60,27 @@ impl FocusCard {
         edge.set_can_target(false);
         body.add_overlay(&edge);
         surface.set_child(Some(&body));
-        let content = FooterContent::new(view, activate);
+        let pointer = std::rc::Rc::new(pointer);
+        let content = FooterContent::new(view, activate, {
+            let pointer = pointer.clone();
+            move |over| pointer(CardPointer::Checked(over))
+        });
         footer.set_child(Some(&content.row));
         surface.add_controller(primary_click(activate_body.clone()));
         paused.add_controller(primary_click(activate_body));
 
         let motion = gtk::EventControllerMotion::new();
-        let hover = std::rc::Rc::new(hover);
-        let enter = hover.clone();
-        motion.connect_enter(move |_, _, _| enter(Hover::Over));
-        motion.connect_leave(move |_| hover(Hover::Away));
+        let enter = pointer.clone();
+        motion.connect_enter(move |_, _, _| enter(CardPointer::Body(Hover::Over)));
+        motion.connect_leave(move |_| pointer(CardPointer::Body(Hover::Away)));
         surface.add_controller(motion);
 
         let mut card = Self {
             hover: Hover::Away,
+            checklist: ChecklistOpen::Closed,
+            monitor: monitor.clone(),
+            footer_slot: geometry.footer,
+            panel: RefCell::new(None),
             footer,
             surface,
             paused,
@@ -70,7 +99,13 @@ impl FocusCard {
         }
     }
 
-    pub fn draw(&self, view: &FooterView, colour: SessionColour) {
+    pub fn draw(
+        &self,
+        view: &FooterView,
+        colour: SessionColour,
+        toggle: Option<ChecklistOpen>,
+        panel: Option<ChecklistPanel>,
+    ) {
         let mut classes = vec!["footer", colour.css_class()];
         if let Some(class) = view.label.css_class() {
             classes.push(class);
@@ -78,7 +113,35 @@ impl FocusCard {
         self.footer.set_css_classes(&classes);
         classes[0] = "hover-surface";
         self.surface.set_css_classes(&classes);
-        self.content.draw(view);
+        self.content.draw(view, toggle);
+        self.sync_panel(panel);
+    }
+
+    fn sync_panel(&self, view: Option<ChecklistPanel>) {
+        let spot = view.as_ref().and_then(|_| {
+            let right = self.content.checked_right(&self.footer)?;
+            Some(checklist_view::panel_spot(self.footer_slot, right))
+        });
+        let mut open = self.panel.borrow_mut();
+        let (Some(view), Some(spot)) = (view, spot) else {
+            close_panel(&mut open);
+            return;
+        };
+        if let Some(panel) = open.as_mut()
+            && panel.spot == spot
+        {
+            if panel.view != view {
+                panel
+                    .window
+                    .set_child(Some(&rail_panels::checklist_widget(&view)));
+                panel.view = view;
+            }
+            return;
+        }
+        close_panel(&mut open);
+        let window = rail_panels::checklist_surface(&self.monitor, spot, &view);
+        window.set_visible(true);
+        *open = Some(OpenPanel { spot, view, window });
     }
 
     pub fn set_visible(&self, shown: bool, snapshot: &SessionSnapshot) {
@@ -93,8 +156,15 @@ impl FocusCard {
     }
 
     pub fn close(self) {
+        close_panel(&mut self.panel.borrow_mut());
         self.footer.close();
         self.surface.close();
         self.paused.close();
+    }
+}
+
+fn close_panel(panel: &mut Option<OpenPanel>) {
+    if let Some(panel) = panel.take() {
+        panel.window.close();
     }
 }
