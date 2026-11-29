@@ -75,11 +75,30 @@ impl Actor {
             self.scrub_retained().await;
             return Response::WatchEnded;
         };
-        let stop = stopped.and_then(check_result);
-        let end = end_after_stop(end, &stop, cause);
-        if let Err(error) = stop {
-            tracing::warn!(%error, "could not stop the recording");
-        }
+        let recording = match stopped.and_then(check_result) {
+            Ok(()) => RecordingStop::Stopped,
+            Err(error) if cause.is_some() || matches!(end, SessionEnd::Incomplete(_)) => {
+                tracing::warn!(%error, "could not stop the recording");
+                RecordingStop::Failed
+            }
+            // Cua has reported "wf-recorder did not finalize a playable artifact" for files ffprobe could read and play.
+            Err(error) => match crate::editor::recording_duration(
+                self.runner.as_ref(),
+                &self.folder.recording(),
+            )
+            .await
+            {
+                Ok(length) => {
+                    tracing::warn!(%error, length_ms = length.0, "could not stop the recording, but it is readable, so the session keeps its Verdict");
+                    RecordingStop::FailedReadable
+                }
+                Err(probe) => {
+                    tracing::warn!(%error, %probe, "could not stop the recording, and it is not readable");
+                    RecordingStop::Failed
+                }
+            },
+        };
+        let end = end_after_stop(end, recording, cause);
         if let Err(error) = closed {
             tracing::warn!(%error, "could not close the desktop");
         }
@@ -217,21 +236,33 @@ impl Actor {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum RecordingStop {
+    Stopped,
+    FailedReadable,
+    Failed,
+}
+
 fn end_after_stop(
     end: SessionEnd,
-    stop: &Result<(), DriverError>,
+    recording: RecordingStop,
     cause: Option<crate::checklist::IncompleteReason>,
 ) -> SessionEnd {
     use crate::checklist::IncompleteReason;
-    match (end, cause) {
+    match (end, cause, recording) {
         (
             SessionEnd::Incomplete(IncompleteReason::DesktopStopped) | SessionEnd::Verdict(_),
             Some(cause),
+            _,
         ) => SessionEnd::Incomplete(cause),
-        (SessionEnd::Verdict(_), None) if stop.is_err() => {
+        (SessionEnd::Verdict(_), None, RecordingStop::Failed) => {
             SessionEnd::Incomplete(IncompleteReason::RecordingNotStopped)
         }
-        (end @ (SessionEnd::Verdict(_) | SessionEnd::Incomplete(_)), _) => end,
+        (
+            end @ (SessionEnd::Verdict(_) | SessionEnd::Incomplete(_)),
+            _,
+            RecordingStop::Stopped | RecordingStop::FailedReadable | RecordingStop::Failed,
+        ) => end,
     }
 }
 #[cfg(test)]
@@ -244,44 +275,61 @@ mod cause_tests {
         let mut cases = vec![
             (
                 verdict.clone(),
-                Err(DriverError::Arguments),
+                RecordingStop::Failed,
                 Some(HostWindowOpened),
                 SessionEnd::Incomplete(HostWindowOpened),
             ),
             (
                 verdict.clone(),
-                Err(DriverError::Arguments),
+                RecordingStop::Failed,
                 None,
                 SessionEnd::Incomplete(RecordingNotStopped),
             ),
             (
                 verdict.clone(),
-                Ok(()),
+                RecordingStop::Stopped,
                 Some(HostWindowOpened),
                 SessionEnd::Incomplete(HostWindowOpened),
             ),
-            (verdict.clone(), Ok(()), None, verdict),
+            (
+                verdict.clone(),
+                RecordingStop::Stopped,
+                None,
+                verdict.clone(),
+            ),
+            (
+                verdict.clone(),
+                RecordingStop::FailedReadable,
+                Some(HostWindowOpened),
+                SessionEnd::Incomplete(HostWindowOpened),
+            ),
+            (
+                verdict.clone(),
+                RecordingStop::FailedReadable,
+                None,
+                verdict,
+            ),
             (
                 SessionEnd::Incomplete(OpenerLeft),
-                Err(DriverError::Arguments),
+                RecordingStop::Failed,
                 Some(HostWindowOpened),
                 SessionEnd::Incomplete(OpenerLeft),
             ),
             (
                 SessionEnd::Incomplete(DesktopStopped),
-                Ok(()),
+                RecordingStop::Stopped,
                 None,
                 SessionEnd::Incomplete(DesktopStopped),
             ),
             (
                 SessionEnd::Incomplete(DesktopStopped),
-                Ok(()),
+                RecordingStop::Stopped,
                 Some(HostWindowOpened),
                 SessionEnd::Incomplete(HostWindowOpened),
             ),
             (
                 SessionEnd::Incomplete(DesktopStopped),
-                Err(DriverError::Arguments),
+                RecordingStop::Failed,
                 Some(HostWindowOpened),
                 SessionEnd::Incomplete(HostWindowOpened),
             ),
@@ -294,18 +342,23 @@ mod cause_tests {
             DaemonStopped,
         ] {
             let end = SessionEnd::Incomplete(reason);
-            cases.push((end.clone(), Ok(()), Some(HostWindowOpened), end));
+            cases.push((
+                end.clone(),
+                RecordingStop::Stopped,
+                Some(HostWindowOpened),
+                end,
+            ));
         }
         for verdict in [Verdict::Pass, Verdict::NeedsFixes, Verdict::PartlyVerified] {
             cases.push((
                 SessionEnd::Verdict(verdict),
-                Ok(()),
+                RecordingStop::Stopped,
                 Some(HostWindowOpened),
                 SessionEnd::Incomplete(HostWindowOpened),
             ));
         }
         for (end, stop, cause, expected) in cases {
-            assert_eq!(end_after_stop(end, &stop, cause), expected);
+            assert_eq!(end_after_stop(end, stop, cause), expected);
         }
     }
 }
