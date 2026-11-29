@@ -114,13 +114,15 @@ It shows that session's:
 - Project and branch (`myapp`, `fix/17-login-redirect`), after a small arrow in the session's cursor colour. The start time stays in the Evidence file names, not on screen.
 - Goal.
 - Last Action in plain words (`click "Sign in"`) and the time since it, counting up.
-- The Verification Checklist's progress ("Checked 2 of 4", counting marked Checks) with one tick per Check: filled green for passed, filled red for failed, an outlined yellow dash for skipped, a dim outline for not yet marked. While the Verifier works, the first unmarked Check's tick has a Harbor Blue outline and a centred Harbor Blue dot, so the footer shows which Check is being checked. The mark is absent during a Help Request or a Takeover and once the session ends.
+- The Verification Checklist's progress ("Checked 2 of 4", counting marked Checks) with one tick per Check: filled green for passed, filled red for failed, an outlined yellow dash for skipped, a dim outline for not yet marked. While the Verifier works, the first unmarked Check's tick has a Harbor Blue ring around it and a centred Harbor Blue dot, so the footer shows which Check is being checked. The mark is absent during a Help Request or a Takeover and once the session ends.
 - Elapsed time since the session opened, so a stuck session stands out. Once the session ends it reads "Ran" with the total.
 - Help Request state: the whole card turns orange, the window border through a window rule and the footer and any black backdrop with it, and the footer shows the Verifier's reason.
 - During a Takeover: "You are in control" and its running time, with the window border in the active colour. If the `keek` submap has no Step away bind, the detail line says so instead.
 - While a Takeover is paused: "Takeover paused" over the time away ("0:41 away · your shortcuts work again"), and the whole card turns yellow.
 - After Done: "Back to the Verifier" over "Handed back after 1:12. Help Request answered." Without a Help Request behind the Takeover it reads "Handed back after 1:12." When the screen looks unchanged it reads "The screen looks unchanged. The Verifier was told."
 - The **Take control** button. During a Takeover it gives way to **Step away** and **Done**, each after its shortcut, and while the Takeover is paused to **Resume** and **Done**.
+
+While the session runs, the Checked column is a button with a chevron that opens the Verification Checklist in a panel just above the footer, right-aligned to the column. Hovering previews it; a click pins it open, and another click closes it. The panel shows "Verification Checklist" with the count, the goal, and each Check's text and outcome, the one being checked tagged "checking", as the rail card's hover panel does. It sits over the Session Window on the overlay layer and takes no input, so the pointer reaches the window beneath it. It closes when the session stops running or the `keek` workspace is hidden. The column is no button once the session ends, since the end card lists the Checks. *(my call)*
 
 When keek reminds the Verifier to mark Checks (see [`design.md`](design.md#agent-interface)), the state column reads "Reminded the Verifier to mark Checks" over "8 actions since the last mark" until the Verifier's next call. A Help Request, a Takeover and the view-only hint take precedence.
 

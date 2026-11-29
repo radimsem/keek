@@ -2,6 +2,7 @@ use crate::{ipc::SessionSnapshot, session_folder::SessionName};
 use std::sync::Arc;
 use tokio::sync::{mpsc, watch};
 pub mod bar_viewer;
+pub mod checklist_view;
 mod end_card;
 mod events;
 mod focus_card;

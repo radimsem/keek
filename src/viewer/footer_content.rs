@@ -1,4 +1,5 @@
 use super::{
+    checklist_view::{ChecklistOpen, Pointer},
     footer_actions::FooterActions,
     footer_view::{CheckedView, FooterButton, FooterView, StateLabel, Tick},
 };
@@ -8,14 +9,19 @@ pub(super) struct FooterContent {
     pub row: gtk::Box,
     state_label: gtk::Label,
     detail: gtk::Label,
-    checked: gtk::Box,
+    checked: gtk::Button,
+    checked_column: gtk::Box,
     elapsed_label: gtk::Label,
     elapsed: gtk::Label,
     actions: FooterActions,
 }
 
 impl FooterContent {
-    pub fn new(view: &FooterView, activate: impl Fn(FooterButton) + 'static) -> Self {
+    pub fn new(
+        view: &FooterView,
+        activate: impl Fn(FooterButton) + 'static,
+        pointer: impl Fn(Pointer) + 'static,
+    ) -> Self {
         let row = gtk::Box::new(gtk::Orientation::Horizontal, 24);
         row.set_margin_start(16);
         row.set_margin_end(16);
@@ -36,8 +42,21 @@ impl FooterContent {
         flexible.append(&identity);
         flexible.append(&status);
         row.append(&flexible);
-        let checked = gtk::Box::new(gtk::Orientation::Vertical, 4);
-        checked.set_size_request(190, -1);
+        let checked_column = gtk::Box::new(gtk::Orientation::Vertical, 4);
+        checked_column.set_size_request(190, -1);
+        let checked = gtk::Button::new();
+        checked.add_css_class("checked-toggle");
+        checked.set_focus_on_click(false);
+        checked.set_valign(gtk::Align::Center);
+        checked.set_child(Some(&checked_column));
+        let pointer = std::rc::Rc::new(pointer);
+        let click = pointer.clone();
+        checked.connect_clicked(move |_| click(Pointer::Click));
+        let motion = gtk::EventControllerMotion::new();
+        let enter = pointer.clone();
+        motion.connect_enter(move |_, _, _| enter(Pointer::Enter));
+        motion.connect_leave(move |_| pointer(Pointer::Leave));
+        checked.add_controller(motion);
         row.append(&checked);
         let (clock, elapsed_label, elapsed) = column("Elapsed", "0:00", 96);
         row.append(&clock);
@@ -48,13 +67,20 @@ impl FooterContent {
             state_label,
             detail,
             checked,
+            checked_column,
             elapsed_label,
             elapsed,
             actions,
         }
     }
 
-    pub fn draw(&self, view: &FooterView) {
+    /// The Checked column's right edge, measured from the footer's left edge, once it is laid out.
+    pub fn checked_right(&self, footer: &gtk::Window) -> Option<i32> {
+        let bounds = self.checked.compute_bounds(footer)?;
+        Some((bounds.x() + bounds.width()).round() as i32)
+    }
+
+    pub fn draw(&self, view: &FooterView, checklist: Option<ChecklistOpen>) {
         self.actions.draw(view);
         self.state_label.set_text(view.label.text());
 
@@ -68,19 +94,42 @@ impl FooterContent {
                 view.label.css_class().unwrap_or("dim")
             }]);
         self.state_label.add_css_class("state");
-        while let Some(child) = self.checked.first_child() {
-            self.checked.remove(&child);
+        while let Some(child) = self.checked_column.first_child() {
+            self.checked_column.remove(&child);
         }
         let Some(checked) = &view.checked else {
             self.checked.set_visible(false);
             return;
         };
         self.checked.set_visible(true);
-        self.checked.set_tooltip_text(Some(&checked.accessible));
+        self.checked.set_can_target(checklist.is_some());
+        let open = checklist.is_some_and(ChecklistOpen::is_open);
+        if open {
+            self.checked.add_css_class("open");
+        } else {
+            self.checked.remove_css_class("open");
+        }
         self.checked
             .update_property(&[gtk::accessible::Property::Label(&checked.accessible)]);
-        self.checked.append(&label("Checked", "dim"));
-        self.checked.append(&checked_row(checked));
+        self.checked
+            .update_state(&[gtk::accessible::State::Expanded(
+                checklist.is_some().then_some(open),
+            )]);
+        let heading = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        heading.append(&label("Checked", "dim"));
+        self.checked_column.append(&heading);
+        self.checked_column.append(&checked_row(checked));
+        if checklist.is_none() {
+            return;
+        }
+        let chevron = gtk::Image::from_icon_name(if open {
+            "pan-up-symbolic"
+        } else {
+            "pan-down-symbolic"
+        });
+        chevron.set_pixel_size(10);
+        chevron.add_css_class("dim");
+        heading.append(&chevron);
     }
 }
 

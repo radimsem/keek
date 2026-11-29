@@ -1,6 +1,8 @@
 use super::{
-    CardSpot, SessionInfo, ShowTarget, SlotId, Still, ViewerCommand, end_card,
-    focus_card::FocusCard,
+    CardSpot, SessionInfo, ShowTarget, SlotId, Still, ViewerCommand,
+    checklist_view::{self, ChecklistOpen},
+    end_card,
+    focus_card::{CardPointer, FocusCard},
     footer_view::{self, FooterButton, Hover, SessionColour},
     rail_card::RailCard,
     rail_panels,
@@ -83,19 +85,36 @@ impl Surfaces {
                             }
                         }
                     },
-                    move |hover| {
+                    move |pointer| {
                         if let Some(state) = hover_state.upgrade()
                             && let Ok(mut data) = state.try_borrow_mut()
                             && let Some(card) = data.cards.get_mut(&slot)
                             && let Surfaces::Focus(focus) = &mut card.surfaces
-                            && (hover == Hover::Away || card.snapshot.state == SessionState::Open)
                         {
-                            focus.hover = hover;
+                            let open = card.snapshot.state == SessionState::Open;
+                            match pointer {
+                                CardPointer::Body(hover) if hover == Hover::Away || open => {
+                                    focus.hover = hover;
+                                }
+                                CardPointer::Body(_) => return,
+                                CardPointer::Checked(pointer) => {
+                                    focus.checklist = if open {
+                                        focus.checklist.after(pointer)
+                                    } else {
+                                        ChecklistOpen::Closed
+                                    };
+                                }
+                            }
                             card.draw();
                         }
                     },
                 );
-                focus.draw(&view, colour);
+                focus.draw(
+                    &view,
+                    colour,
+                    checklist_view::toggle(snapshot, ChecklistOpen::Closed),
+                    None,
+                );
                 Self::Focus(focus)
             }
             CardSpot::Rail(rect) => {
@@ -172,6 +191,8 @@ impl Card {
         focus.draw(
             &self.focus_view(focus.hover),
             SessionColour::for_slot(self.info.slot),
+            checklist_view::toggle(&self.snapshot, focus.checklist),
+            checklist_view::for_focus(&self.snapshot, &self.info.goal, focus.checklist),
         );
     }
 
@@ -243,9 +264,10 @@ impl Card {
         match self.spot {
             CardSpot::Focus(_) => {
                 if let Surfaces::Focus(focus) = &mut self.surfaces {
-                    let reset = !shown && focus.hover != Hover::Away;
+                    let reset = !shown && (focus.hover != Hover::Away || focus.checklist.is_open());
                     if reset {
                         focus.hover = Hover::Away;
+                        focus.checklist = ChecklistOpen::Closed;
                     }
                     focus.set_visible(shown, &self.snapshot);
                     if reset {

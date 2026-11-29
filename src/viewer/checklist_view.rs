@@ -1,0 +1,98 @@
+use super::rail_view::{HoverCheck, HoverMark, HoverSpot, hover_checks};
+use crate::{
+    ipc::{SessionSnapshot, SessionState},
+    slots::Slot,
+};
+
+pub(super) const PANEL_WIDTH: i32 = 500;
+const GAP_ABOVE_FOOTER: i32 = 10;
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum ChecklistOpen {
+    #[default]
+    Closed,
+    Previewing,
+    Pinned,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Pointer {
+    Enter,
+    Leave,
+    Click,
+}
+
+impl ChecklistOpen {
+    #[must_use]
+    pub fn after(self, pointer: Pointer) -> Self {
+        match (self, pointer) {
+            (Self::Closed | Self::Previewing, Pointer::Enter) => Self::Previewing,
+            (Self::Closed | Self::Previewing, Pointer::Leave) | (Self::Pinned, Pointer::Click) => {
+                Self::Closed
+            }
+            (Self::Closed | Self::Previewing, Pointer::Click)
+            | (Self::Pinned, Pointer::Enter | Pointer::Leave) => Self::Pinned,
+        }
+    }
+
+    pub fn is_open(self) -> bool {
+        match self {
+            Self::Closed => false,
+            Self::Previewing | Self::Pinned => true,
+        }
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct ChecklistPanel {
+    pub count: String,
+    pub goal: String,
+    pub checks: Vec<HoverCheck>,
+    pub note: &'static str,
+}
+
+/// The Checked column's state, or `None` while it is no toggle because the session isn't running.
+pub fn toggle(snapshot: &SessionSnapshot, open: ChecklistOpen) -> Option<ChecklistOpen> {
+    (snapshot.state == SessionState::Open).then_some(open)
+}
+
+pub fn for_focus(
+    snapshot: &SessionSnapshot,
+    goal: &str,
+    open: ChecklistOpen,
+) -> Option<ChecklistPanel> {
+    let note = match toggle(snapshot, open)? {
+        ChecklistOpen::Closed => return None,
+        ChecklistOpen::Previewing => "Click Checked to keep it open.",
+        ChecklistOpen::Pinned => "Click Checked again to close.",
+    };
+    if snapshot.checks.is_empty() {
+        return None;
+    }
+    let checks = hover_checks(snapshot);
+    let marked = checks
+        .iter()
+        .filter(|check| match check.mark {
+            HoverMark::Passed | HoverMark::Failed | HoverMark::Skipped => true,
+            HoverMark::Unmarked | HoverMark::Checking => false,
+        })
+        .count();
+    Some(ChecklistPanel {
+        count: format!("{marked} of {}", checks.len()),
+        goal: goal.into(),
+        checks,
+        note,
+    })
+}
+
+/// `column_right` is the Checked column's right edge, measured from the footer's left edge.
+pub fn panel_spot(footer: Slot, column_right: i32) -> HoverSpot {
+    HoverSpot::Above {
+        x: footer.x + (column_right - PANEL_WIDTH).max(0),
+        bottom: footer.y - GAP_ABOVE_FOOTER,
+    }
+}
+
+#[cfg(test)]
+#[path = "checklist_view_tests.rs"]
+mod tests;
