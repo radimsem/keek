@@ -85,6 +85,18 @@ pub fn has_super_bind(binds: &serde_json::Value, submap: &str, key: &str) -> boo
                 .is_some_and(|mask| mask & SUPER != 0)
     })
 }
+/// Whether `hyprctl binds -j` lists a bind outside any submap with exactly `modmask` on the number row's `number`, bound by keycode or by digit.
+pub fn has_number_bind(binds: &serde_json::Value, modmask: u64, number: usize) -> bool {
+    // X keycodes put the number row's 1 at 10.
+    let keycode = 9 + number as u64;
+    let digit = number.to_string();
+    binds.as_array().into_iter().flatten().any(|bind| {
+        bind.get("submap").and_then(serde_json::Value::as_str) == Some("")
+            && bind.get("modmask").and_then(serde_json::Value::as_u64) == Some(modmask)
+            && (bind.get("keycode").and_then(serde_json::Value::as_u64) == Some(keycode)
+                || bind.get("key").and_then(serde_json::Value::as_str) == Some(digit.as_str()))
+    })
+}
 use crate::process::ProcessError;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader, Lines};
 use tokio::net::UnixStream;

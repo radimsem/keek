@@ -13,7 +13,7 @@ keek's notifications also carry no icon. keek calls `omarchy-notification-send` 
 - While at least one session is on the Agents Workspace, the bar shows a keek button with one dot per session.
 - Clicking the button switches to `keek`. Clicking it while on `keek` goes back to the workspace the developer came from.
 - The button turns orange while a Help Request waits, and a click then shows that session.
-- Hovering the button lists each session as its rail card does: Project, branch, elapsed time, state line, Checks and its Super F key.
+- Hovering the button lists each session as its rail card does: Project, branch, elapsed time, state line, Checks and its Super+Ctrl+Alt keys.
 - keek's notifications show the keek logo in the toast's icon slot.
 
 ## Non-goals
@@ -25,7 +25,7 @@ keek's notifications also carry no icon. keek calls `omarchy-notification-send` 
 
 ## Anti-goals
 
-- The bar ever naming a shortcut that does nothing. The Super F keys and Super+Shift+K show only when `hyprctl binds -j` lists them, the same rule the rail cards follow ([`viewer.md`](../viewer.md)).
+- The bar ever naming a shortcut that does nothing. The Super+Ctrl+Alt session keys and Super+Shift+K show only when `hyprctl binds -j` lists them, the same rule the rail cards follow ([`viewer.md`](../viewer.md)).
 - The widget stealing focus or switching workspace on its own, for example when a Help Request arrives.
 - keek editing the developer's `shell.json` or bar layout.
 - The widget polling. It reacts to Hyprland events and to file changes, following Omarchy's rule for background work.
@@ -58,7 +58,7 @@ The daemon also removes the file on SIGTERM and when it starts. After a daemon c
 
 The file holds a schema `version` and one entry per session on the Agents Workspace, ordered by `n`. A widget that meets a version it doesn't know hides itself. *(my call)*
 
-- `n`: the session's number, the one its Super F key and `keek-show <n>` use. A new session can reuse a freed number (`src/registry_rail.rs`), so `n` order isn't always opening order.
+- `n`: the session's number, the one its Super+Ctrl+Alt key and `keek-show <n>` use. A new session can reuse a freed number (`src/registry_rail.rs`), so `n` order isn't always opening order.
 - `project`, `branch`, `color` (the session's cursor colour), `opened_at`.
 - `state`: working, needs you, Takeover, or ended.
 - `detail`: the rail card's state line (the last Action, the Help Request reason, or the Verdict).
@@ -80,7 +80,7 @@ The widget is a separate repository, `radimsem/omarchy-keek`, MIT-licensed like 
   An ended session's dot shows as a ring in its colour *(my call; not drawn)*.
 - **Takeover.** While a Takeover runs or is paused, the button shows the in-control state and does nothing on click, and the list's rows are dimmed and inert. This matches the rail and notifications, which don't swap during a Takeover ([`viewer.md`](../viewer.md)). Super+Tab and Super+Esc stay the way out. The daemon therefore publishes the Takeover phase in `bar.json`.
 - **Click.** Off `keek`, a click switches to `name:keek`. If a session needs you, the click also emits `keek-show <n>` for it, as activating the notification does. On `keek`, a click goes back to the previous workspace, with the same rule as the spaces widget's click-active-to-go-back: the last workspace focused before `keek`, never `keek-rail`. The widget records that workspace from `Hyprland.focusedWorkspace`, since `workspacev2` events miss a move to a workspace on another monitor, and Hyprland's own "previous" can name `keek-rail` after a rail swap.
-- **Hover list.** A popup under the button with one row per session, laid out like a rail card. Clicking a row switches to `keek` and emits `keek-show <n>`. The header shows Super+Shift+K, and each row shows its Super F key, only when that bind exists.
+- **Hover list.** A popup under the button with one row per session, laid out like a rail card. Clicking a row switches to `keek` and emits `keek-show <n>`. The header shows Super+Shift+K, and each row shows its Super+Ctrl+Alt keys, only when that bind exists.
 - **Accessibility.** The button's label names the session count and the needs-you state, as on the canvas.
 
 The widget dispatches through `hyprctl dispatch` with the Lua dispatchers the stock widgets use (`hl.dsp.focus`, `hl.dsp.event`).
