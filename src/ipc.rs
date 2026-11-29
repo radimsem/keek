@@ -448,6 +448,8 @@ pub struct EndedSession {
     pub revision: crate::revision::Revision,
     pub attempt: Option<crate::attempts::Attempt>,
     pub verification: Option<PathBuf>,
+    #[serde(default)]
+    pub raw: Option<PathBuf>,
     pub folder: Option<PathBuf>,
     pub video_length: Millis,
     pub actions: usize,

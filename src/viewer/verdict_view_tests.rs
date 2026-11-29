@@ -17,6 +17,7 @@ pub(crate) fn ended(end: SessionEnd) -> SessionSnapshot {
             },
             attempt: Some(crate::attempts::Attempt(1)),
             verification: Some("/video.mp4".into()),
+            raw: None,
             folder: Some("/evidence".into()),
             video_length: Millis(38000),
             actions: 14,

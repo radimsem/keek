@@ -33,6 +33,7 @@ pub struct EndCard {
     panel: gtk::Box,
     progress: Option<gtk::ProgressBar>,
     tally: gtk::Label,
+    note: Option<EndNote>,
     geometry: crate::slots::CardGeometry,
     frame_loader: Option<gtk::glib::JoinHandle<()>>,
 }
@@ -68,13 +69,14 @@ impl EndCard {
         );
         overlay.add_overlay(&scrim);
         let view = verdict_view::for_snapshot(snapshot)?;
-        let (panel, progress, tally) = panel(view, geometry);
+        let (panel, progress, tally, note) = panel(view, geometry);
         overlay.add_overlay(&panel);
         Some(Self {
             overlay,
             panel,
             progress,
             tally,
+            note,
             geometry,
             frame_loader,
         })
@@ -93,15 +95,66 @@ impl EndCard {
             verdict_view::PanelMode::Ended => {
                 if self.progress.is_some() {
                     self.overlay.remove_overlay(&self.panel);
-                    let (panel, progress, tally) = panel(view, self.geometry);
+                    let (panel, progress, tally, note) = panel(view, self.geometry);
                     self.overlay.add_overlay(&panel);
                     self.panel = panel;
                     self.progress = progress;
                     self.tally = tally;
+                    self.note = note;
                 }
             }
         }
     }
+    pub fn note(&self) -> Option<EndNote> {
+        self.note.clone()
+    }
+}
+
+/// The line at the foot of the Verdict panel that says why Open video or Open folder
+/// did nothing. It holds weak references, so a result that arrives after Dismiss does nothing.
+#[derive(Clone)]
+pub struct EndNote {
+    row: gtk::glib::WeakRef<gtk::Box>,
+    text: gtk::glib::WeakRef<gtk::Label>,
+}
+impl EndNote {
+    pub fn show(&self, text: Option<&str>) {
+        if let (Some(row), Some(label)) = (self.row.upgrade(), self.text.upgrade()) {
+            let shown = text.unwrap_or_default();
+            label.set_text(shown);
+            label.set_attributes(Some(&unbroken_path_heads(shown)));
+            row.set_visible(text.is_some());
+        }
+    }
+}
+/// Byte ranges holding each absolute path's leading "/" and the character after it.
+/// Pango may break a line after any "/", which would leave that slash alone at a line end.
+fn path_heads(text: &str) -> Vec<std::ops::Range<usize>> {
+    text.match_indices('/')
+        .filter(|&(at, _)| {
+            text[..at]
+                .chars()
+                .next_back()
+                .is_none_or(char::is_whitespace)
+        })
+        .filter_map(|(at, _)| {
+            let next = text[at + 1..]
+                .chars()
+                .next()
+                .filter(|c| !c.is_whitespace())?;
+            Some(at..at + 1 + next.len_utf8())
+        })
+        .collect()
+}
+fn unbroken_path_heads(text: &str) -> gtk::pango::AttrList {
+    let attrs = gtk::pango::AttrList::new();
+    for head in path_heads(text) {
+        let mut keep = gtk::pango::AttrInt::new_allow_breaks(false);
+        keep.set_start_index(u32::try_from(head.start).unwrap_or(u32::MAX));
+        keep.set_end_index(u32::try_from(head.end).unwrap_or(u32::MAX));
+        attrs.insert(keep);
+    }
+    attrs
 }
 impl Drop for EndCard {
     fn drop(&mut self) {
@@ -147,7 +200,7 @@ pub(super) fn load_frame(picture: &gtk::Picture, path: PathBuf) -> gtk::glib::Jo
 }
 
 pub fn update_slot(
-    card: &mut Option<EndCard>,
+    card: &mut Option<Box<EndCard>>,
     body: &gtk::Overlay,
     snapshot: &SessionSnapshot,
     geometry: crate::slots::CardGeometry,
@@ -155,7 +208,7 @@ pub fn update_slot(
     match card {
         Some(end) => end.update(snapshot),
         None => {
-            *card = EndCard::new(snapshot, geometry);
+            *card = EndCard::new(snapshot, geometry).map(Box::new);
             body.set_child(card.as_ref().map(|end| &end.overlay));
         }
     }
@@ -170,7 +223,12 @@ fn panel_width(mode: verdict_view::PanelMode, geometry: crate::slots::CardGeomet
 fn panel(
     view: verdict_view::PanelView,
     geometry: crate::slots::CardGeometry,
-) -> (gtk::Box, Option<gtk::ProgressBar>, gtk::Label) {
+) -> (
+    gtk::Box,
+    Option<gtk::ProgressBar>,
+    gtk::Label,
+    Option<EndNote>,
+) {
     let theme = super::theme::load();
     let panel = gtk::Box::new(gtk::Orientation::Vertical, 20);
     panel.add_css_class("verdict-panel");
@@ -215,11 +273,11 @@ fn panel(
     tally.set_valign(gtk::Align::End);
     header.append(&tally);
     panel.append(&header);
-    let progress = if let verdict_view::PanelMode::Rendering(percent) = view.mode {
+    let (progress, note) = if let verdict_view::PanelMode::Rendering(percent) = view.mode {
         let progress = gtk::ProgressBar::new();
         progress.set_fraction(f64::from(percent.0) / 100.0);
         panel.append(&progress);
-        Some(progress)
+        (Some(progress), None)
     } else {
         panel.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
         let checks = gtk::Box::new(gtk::Orientation::Vertical, 12);
@@ -242,9 +300,20 @@ fn panel(
             checks.append(&line);
         }
         panel.append(&checks);
-        None
+        let row = gtk::Box::new(gtk::Orientation::Vertical, 20);
+        row.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+        let text = wrapping("", "open-note");
+        text.set_selectable(true);
+        row.append(&text);
+        row.set_visible(false);
+        panel.append(&row);
+        let note = EndNote {
+            row: row.downgrade(),
+            text: text.downgrade(),
+        };
+        (None, Some(note))
     };
-    (panel, progress, tally)
+    (panel, progress, tally, note)
 }
 
 fn paint(color: &str, context: &gtk::cairo::Context) {
@@ -356,83 +425,6 @@ fn check_icon(tick: Tick, theme: &Theme) -> gtk::DrawingArea {
     area
 }
 
-/// Opens Evidence in the default app straight from the host. A layer-shell parent makes
-/// Hyprland raise a protocol error that ends the daemon, and the portal never answers here
-/// (`docs/facts.md`).
-pub fn open(path: &std::path::Path) {
-    gtk::gio::AppInfo::launch_default_for_uri_async(
-        &gtk::gio::File::for_path(path).uri(),
-        None::<&gtk::gio::AppLaunchContext>,
-        None::<&gtk::gio::Cancellable>,
-        |result| {
-            if let Err(error) = result {
-                tracing::warn!(%error, "Could not open Session Evidence");
-            }
-        },
-    );
-}
-
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::{ipc::Percent, slots::Slot};
-    fn card(window: (i32, i32)) -> crate::slots::CardGeometry {
-        crate::slots::geometry(
-            Slot {
-                x: 24,
-                y: 50,
-                width: 1712,
-                height: 1300,
-            },
-            Some(window),
-        )
-    }
-    #[test]
-    fn panels_are_never_wider_than_a_window_smaller_than_the_slot() {
-        let geometry = card((390, 844));
-        for mode in [
-            verdict_view::PanelMode::Rendering(Percent(40)),
-            verdict_view::PanelMode::Ended,
-        ] {
-            assert!(panel_width(mode, geometry) <= geometry.window.width);
-        }
-    }
-    #[test]
-    fn panels_keep_their_own_width_in_a_window_that_fills_the_slot() {
-        let geometry = card((1712, 1300));
-        assert_eq!(
-            panel_width(verdict_view::PanelMode::Rendering(Percent(40)), geometry),
-            560
-        );
-        assert_eq!(panel_width(verdict_view::PanelMode::Ended, geometry), 720);
-    }
-    #[test]
-    #[ignore = "needs a Wayland display for GTK"]
-    fn live_long_check_text_wraps_inside_the_panel_width() {
-        gtk::init().expect("GTK starts on the developer's display");
-        let geometry = card((1712, 1300));
-        let long = "The invoice total updates after a discount code is applied ".repeat(7);
-        let view = verdict_view::PanelView {
-            title: "Needs fixes".into(),
-            subtitle: format!("Checked {} at 1a2b3c4", "feat/".repeat(80)),
-            tally: "1 failed".into(),
-            tone: verdict_view::Tone::NeedsFixes,
-            icon: Icon::NeedsFixes,
-            mode: verdict_view::PanelMode::Ended,
-            rows: vec![verdict_view::CheckRow {
-                text: long.clone(),
-                added: true,
-                comment: Some("x".repeat(400)),
-                tick: Tick::Failed,
-            }],
-        };
-        let (panel, _, _) = panel(view, geometry);
-        let (_, natural, _, _) = panel.measure(gtk::Orientation::Horizontal, -1);
-        let natural = natural - panel.margin_start() - panel.margin_end();
-        let width = panel_width(verdict_view::PanelMode::Ended, geometry);
-        assert!(natural <= width, "panel is {natural}px wide");
-        // A label squeezed to one char per line would make the panel thousands of px tall.
-        let (_, height, _, _) = panel.measure(gtk::Orientation::Vertical, width);
-        assert!(height < 600, "panel is {height}px tall at {width}px");
-    }
-}
+#[path = "end_card_tests.rs"]
+mod tests;

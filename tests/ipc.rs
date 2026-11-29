@@ -179,6 +179,7 @@ fn every_message() -> Result<Vec<Message>> {
                     },
                     attempt: None,
                     verification: None,
+                    raw: None,
                     folder: None,
                     video_length: keek::timeline::Millis(0),
                     actions: 0,

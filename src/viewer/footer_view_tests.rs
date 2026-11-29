@@ -439,6 +439,23 @@ mod ended_tests {
         assert_eq!(tests::render(&s, 999, true).detail, "14 actions");
     }
     #[test]
+    fn a_raw_recording_without_a_verification_video_still_offers_open_video() {
+        let mut s =
+            super::super::super::verdict_view::tests::ended(SessionEnd::Verdict(Verdict::Pass));
+        if let SessionState::Ended(e) = &mut s.state {
+            e.verification = None;
+            e.raw = Some("/raw.mp4".into());
+        }
+        assert_eq!(
+            tests::render(&s, 999, true).buttons,
+            vec![
+                FooterButton::OpenVideo,
+                FooterButton::OpenFolder,
+                FooterButton::Dismiss
+            ]
+        );
+    }
+    #[test]
     fn later_attempts_do_not_show_an_out_of_three_limit() {
         let mut s = super::super::super::verdict_view::tests::ended(SessionEnd::Verdict(
             Verdict::NeedsFixes,

@@ -26,7 +26,7 @@ pub(super) struct FocusCard {
     paused: gtk::Window,
     body: gtk::Overlay,
     content: FooterContent,
-    end_card: Option<end_card::EndCard>,
+    end_card: Option<Box<end_card::EndCard>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -90,6 +90,10 @@ impl FocusCard {
         };
         card.update_end(snapshot, geometry);
         card
+    }
+
+    pub fn end_note(&self) -> Option<end_card::EndNote> {
+        self.end_card.as_ref().and_then(|end| end.note())
     }
 
     pub fn update_end(&mut self, snapshot: &SessionSnapshot, geometry: CardGeometry) {

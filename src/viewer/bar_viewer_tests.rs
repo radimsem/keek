@@ -63,6 +63,7 @@ fn ended() -> SessionSnapshot {
             },
             attempt: None,
             verification: None,
+            raw: None,
             folder: None,
             video_length: Millis(0),
             actions: 0,
