@@ -14,6 +14,20 @@ fn label(text: &str, class: &str) -> gtk::Label {
     label
 }
 
+// A wrapping or ellipsizing label asks for its whole text on one line, which would stretch
+// the panel past its size request; one char leaves the width to the panel.
+fn fit_to_panel(label: &gtk::Label) {
+    label.set_max_width_chars(1);
+}
+
+fn wrapping(text: &str, class: &str) -> gtk::Label {
+    let label = label(text, class);
+    label.set_wrap(true);
+    label.set_wrap_mode(gtk::pango::WrapMode::WordChar);
+    fit_to_panel(&label);
+    label
+}
+
 pub struct EndCard {
     pub overlay: gtk::Overlay,
     panel: gtk::Box,
@@ -182,6 +196,7 @@ fn panel(
     if !view.subtitle.is_empty() {
         let subtitle = label(&view.subtitle, "panel-meta");
         subtitle.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        fit_to_panel(&subtitle);
         words.append(&subtitle);
     }
     words.set_hexpand(true);
@@ -213,8 +228,7 @@ fn panel(
             line.append(&check_icon(row.tick, &theme));
             let body = gtk::Box::new(gtk::Orientation::Vertical, 4);
             let heading = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-            let text = label(&row.text, "check-text");
-            text.set_wrap(true);
+            let text = wrapping(&row.text, "check-text");
             text.set_hexpand(true);
             heading.append(&text);
             if row.added {
@@ -222,9 +236,7 @@ fn panel(
             }
             body.append(&heading);
             if let Some(comment) = row.comment {
-                let comment = label(&comment, "check-comment");
-                comment.set_wrap(true);
-                body.append(&comment);
+                body.append(&wrapping(&comment, "check-comment"));
             }
             line.append(&body);
             checks.append(&line);
@@ -393,5 +405,34 @@ mod tests {
             560
         );
         assert_eq!(panel_width(verdict_view::PanelMode::Ended, geometry), 720);
+    }
+    #[test]
+    #[ignore = "needs a Wayland display for GTK"]
+    fn live_long_check_text_wraps_inside_the_panel_width() {
+        gtk::init().expect("GTK starts on the developer's display");
+        let geometry = card((1712, 1300));
+        let long = "The invoice total updates after a discount code is applied ".repeat(7);
+        let view = verdict_view::PanelView {
+            title: "Needs fixes".into(),
+            subtitle: format!("Checked {} at 1a2b3c4", "feat/".repeat(80)),
+            tally: "1 failed".into(),
+            tone: verdict_view::Tone::NeedsFixes,
+            icon: Icon::NeedsFixes,
+            mode: verdict_view::PanelMode::Ended,
+            rows: vec![verdict_view::CheckRow {
+                text: long.clone(),
+                added: true,
+                comment: Some("x".repeat(400)),
+                tick: Tick::Failed,
+            }],
+        };
+        let (panel, _, _) = panel(view, geometry);
+        let (_, natural, _, _) = panel.measure(gtk::Orientation::Horizontal, -1);
+        let natural = natural - panel.margin_start() - panel.margin_end();
+        let width = panel_width(verdict_view::PanelMode::Ended, geometry);
+        assert!(natural <= width, "panel is {natural}px wide");
+        // A label squeezed to one char per line would make the panel thousands of px tall.
+        let (_, height, _, _) = panel.measure(gtk::Orientation::Vertical, width);
+        assert!(height < 600, "panel is {height}px tall at {width}px");
     }
 }
