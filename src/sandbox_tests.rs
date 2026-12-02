@@ -593,6 +593,17 @@ fn the_session_binds_its_own_toggles_folder_read_only_in_place_of_the_developers
     );
 }
 
+#[test]
+fn the_session_binds_its_browser_defaults_writable_where_the_start_command_can_replace_them() {
+    let sandbox = spec();
+    let bind = [
+        OsString::from("--bind-try"),
+        sandbox.session_dir.join("mimeapps.list").into(),
+        sandbox.home.join(".config/mimeapps.list").into(),
+    ];
+    assert!(sandbox.args().windows(3).any(|a| a == bind));
+}
+
 include!("sandbox_preparation_tests.rs");
 
 #[path = "sandbox_startup_tests.rs"]

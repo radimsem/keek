@@ -163,6 +163,7 @@ impl SandboxSpec {
             &self.home.join(".local/state/omarchy/toggles"),
             &self.session_dir.join("toggles"),
         )?;
+        crate::default_browser::prepare_session_browser(&self.home, &self.session_dir)?;
         std::fs::write(
             self.session_dir.join("background-intro.session-id"),
             OMARCHY_SESSION_ID,
@@ -464,6 +465,15 @@ impl SandboxSpec {
             OsString::from("--ro-bind"),
             self.session_dir.join("shell.json").into(),
             self.home.join(".config/omarchy/shell.json").into(),
+        ]);
+        // Without it, xdg-open takes the first https handler in the system cache, which may be no browser.
+        // Writable, so a Project's start command can name another app.
+        args.extend([
+            OsString::from("--bind-try"),
+            self.session_dir
+                .join(crate::default_browser::MIMEAPPS)
+                .into(),
+            self.home.join(".config/mimeapps.list").into(),
         ]);
         for path in ["current", "settings"] {
             let path = self.home.join(".local/state/omarchy").join(path);
