@@ -109,7 +109,7 @@ impl SessionColour {
         }
     }
 }
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CheckedView {
     pub count: String,
     pub ticks: Vec<Tick>,

@@ -110,7 +110,16 @@ impl Surfaces {
                                     }
                                 }
                             }
-                            card.draw();
+                            // GTK is still delivering this event to the widgets a draw rebuilds.
+                            let state = hover_state.clone();
+                            glib::idle_add_local_once(move || {
+                                if let Some(state) = state.upgrade()
+                                    && let Ok(data) = state.try_borrow()
+                                    && let Some(card) = data.cards.get(&slot)
+                                {
+                                    card.draw();
+                                }
+                            });
                         }
                     },
                 );
@@ -144,7 +153,8 @@ impl Surfaces {
                         if let Some(state) = hover_state.upgrade()
                             && State::set_rail_hover(&state, slot, over)
                         {
-                            State::visibility(&state);
+                            // Showing a card redraws it, which rebuilds widgets GTK is still entering.
+                            glib::idle_add_local_once(move || State::visibility(&state));
                         }
                     },
                 ))

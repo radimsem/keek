@@ -24,6 +24,8 @@ What changed in each keek release, for a person who uses it. The format follows 
 - A window you open on the Agents Workspace, such as the Evidence folder or a Verification Video, now covers the rail cards instead of sitting under them.
 - When Open video or Open folder can't open its file, such as Evidence you moved or a video with no player set, the end card says why and what to do next, in place of doing nothing. Open video also opens the Raw Recording when keek could not render a Verification Video.
 - A session whose recording fails to stop cleanly keeps its Verdict when the video still plays, instead of being filed as Incomplete. keek's log names the session on every recording warning.
+- A link the app opens, such as Sign in with Google, now opens in your default browser when the session has it, otherwise Chromium or Firefox, instead of whichever app the system listed first for https.
+- keek no longer crashes, ending every open session, when the pointer moves onto Checked in the Session Footer or onto a rail card.
 
 ## 0.2.0 - 2026-11-24
 

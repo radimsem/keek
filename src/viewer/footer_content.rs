@@ -4,6 +4,7 @@ use super::{
     footer_view::{CheckedView, FooterButton, FooterView, StateLabel, Tick},
 };
 use gtk4::{self as gtk, prelude::*};
+use std::cell::RefCell;
 
 pub(super) struct FooterContent {
     pub row: gtk::Box,
@@ -11,6 +12,8 @@ pub(super) struct FooterContent {
     detail: gtk::Label,
     checked: gtk::Button,
     checked_column: gtk::Box,
+    chevron: gtk::Image,
+    checked_row: RefCell<Option<(CheckedView, gtk::Box)>>,
     elapsed_label: gtk::Label,
     elapsed: gtk::Label,
     actions: FooterActions,
@@ -45,6 +48,13 @@ impl FooterContent {
         row.append(&flexible);
         let checked_column = gtk::Box::new(gtk::Orientation::Vertical, 4);
         checked_column.set_size_request(190, -1);
+        let heading = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        heading.append(&label("Checked", "dim"));
+        let chevron = gtk::Image::new();
+        chevron.set_pixel_size(10);
+        chevron.add_css_class("dim");
+        heading.append(&chevron);
+        checked_column.append(&heading);
         let checked = gtk::Button::new();
         checked.add_css_class("checked-toggle");
         checked.set_focus_on_click(false);
@@ -71,6 +81,8 @@ impl FooterContent {
             detail,
             checked,
             checked_column,
+            chevron,
+            checked_row: RefCell::new(None),
             elapsed_label,
             elapsed,
             actions,
@@ -97,9 +109,6 @@ impl FooterContent {
                 view.label.css_class().unwrap_or("dim")
             }]);
         self.state_label.add_css_class("state");
-        while let Some(child) = self.checked_column.first_child() {
-            self.checked_column.remove(&child);
-        }
         let Some(checked) = &view.checked else {
             self.checked.set_visible(false);
             return;
@@ -118,21 +127,23 @@ impl FooterContent {
             .update_state(&[gtk::accessible::State::Expanded(
                 checklist.is_some().then_some(open),
             )]);
-        let heading = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-        heading.append(&label("Checked", "dim"));
-        self.checked_column.append(&heading);
-        self.checked_column.append(&checked_row(checked));
-        if checklist.is_none() {
-            return;
-        }
-        let chevron = gtk::Image::from_icon_name(if open {
+        self.chevron.set_visible(checklist.is_some());
+        self.chevron.set_icon_name(Some(if open {
             "pan-up-symbolic"
         } else {
             "pan-down-symbolic"
-        });
-        chevron.set_pixel_size(10);
-        chevron.add_css_class("dim");
-        heading.append(&chevron);
+        }));
+        // A rebuild destroys the widgets under the pointer, so the row waits for a change.
+        let mut row = self.checked_row.borrow_mut();
+        if row.as_ref().is_some_and(|(drawn, _)| drawn == checked) {
+            return;
+        }
+        if let Some((_, old)) = row.take() {
+            self.checked_column.remove(&old);
+        }
+        let new = checked_row(checked);
+        self.checked_column.append(&new);
+        *row = Some((checked.clone(), new));
     }
 }
 
