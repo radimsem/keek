@@ -2,7 +2,7 @@ use super::{
     end_card,
     footer_actions::keycaps,
     footer_content::{checked_row, label},
-    footer_view::SessionColour,
+    footer_view::{CheckedView, SessionColour},
     rail_panels,
     rail_view::{HoverSpot, RailCardView, RailHover},
     ui::{primary_click, surface},
@@ -13,7 +13,7 @@ use crate::{
 };
 use gtk4::{self as gtk, prelude::*};
 use gtk4_layer_shell::Layer;
-use std::path::PathBuf;
+use std::{cell::RefCell, path::PathBuf};
 
 pub(super) struct RailCard {
     pub window: gtk::Window,
@@ -147,7 +147,10 @@ pub(super) struct RailCardParts {
     line: gtk::Label,
     checked: gtk::Box,
     keys: gtk::Box,
+    summary: RefCell<Option<Summary>>,
 }
+
+type Summary = (Option<CheckedView>, Option<[String; 4]>);
 
 impl RailCardParts {
     fn draw(&self, view: &RailCardView) {
@@ -166,6 +169,15 @@ impl RailCardParts {
                 .and_then(|verdict| verdict.css_class())
                 .unwrap_or("dim")
         }]);
+        // A rebuild destroys the widgets under the pointer, so the summary waits for a change.
+        let mut summary = self.summary.borrow_mut();
+        if summary
+            .as_ref()
+            .is_some_and(|(checked, keys)| *checked == view.checked && *keys == view.keys)
+        {
+            return;
+        }
+        *summary = Some((view.checked.clone(), view.keys.clone()));
         while let Some(child) = self.checked.first_child() {
             self.checked.remove(&child);
         }
@@ -254,6 +266,7 @@ pub(super) fn rail_card_widget(
         line,
         checked,
         keys,
+        summary: RefCell::new(None),
     };
     parts.draw(view);
     (root.upcast(), parts)
