@@ -3,7 +3,7 @@ use super::Domain;
 use super::chromium::{self, Keys, SCHEMA_V24};
 use super::cookie::DomainSummary;
 use super::crypto::{PEANUTS, chromium_key};
-use super::firefox::SCHEMA_V17;
+use super::firefox::{self, SCHEMA_V17};
 use super::host::HostProfile;
 use super::host_tests::SecretTool;
 use super::import::{list_domains, read_picked};
@@ -16,6 +16,8 @@ use std::path::Path;
 
 const WINDOWS_EPOCH_OFFSET_MICROS: i64 = 11_644_473_600_000_000;
 const LAST_ACCESS_MICROS: i64 = 1_796_000_000_000_000;
+/// 2100-01-01, so fixture cookies stay live whatever clock a test reads.
+pub(super) const LIVE_EXPIRY_MILLIS: i64 = 4_102_444_800_000;
 
 pub(super) fn encrypted(prefix: &[u8], hashed_host: &str, value: &str, key: &[u8; 16]) -> Vec<u8> {
     let mut plain = digest(&SHA256, hashed_host.as_bytes()).as_ref().to_vec();
@@ -58,7 +60,7 @@ pub(super) fn insert_chromium(store: &Connection, row: ChromiumRow<'_>) {
                 row.name,
                 row.value,
                 row.encrypted_value,
-                last_access + 86_400_000_000,
+                LIVE_EXPIRY_MILLIS * 1000 + WINDOWS_EPOCH_OFFSET_MICROS,
             ],
         )
         .unwrap();
@@ -88,7 +90,7 @@ pub(super) fn insert_firefox(
                 name,
                 value,
                 host,
-                LAST_ACCESS_MICROS / 1000 + 86_400_000,
+                LIVE_EXPIRY_MILLIS,
                 LAST_ACCESS_MICROS,
             ],
         )
@@ -214,7 +216,8 @@ fn chromium_domains_fold_dotted_and_plain_hosts_with_counts_and_last_use() {
         );
     }
 
-    let domains = chromium::domains(&path).unwrap();
+    let now = "2026-12-07T10:00:00Z".parse().unwrap();
+    let domains = chromium::domains(&path, now).unwrap();
     assert_eq!(names_and_counts(&domains), vec![("claude.ai".into(), 3)]);
     assert_eq!(
         domains[0].last_used.timestamp_micros(),
@@ -299,4 +302,21 @@ async fn picked_chromium_cookies_take_the_v11_key_from_the_keyring() {
     assert_eq!(cookies.len(), 1);
     assert_eq!(cookies[0].value, "made-up-session");
     assert!(entries(&runtime).is_empty());
+}
+
+#[test]
+fn a_firefox_store_older_than_version_17_is_refused_with_its_version() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("cookies.sqlite");
+    let store = firefox_store(&path);
+    insert_firefox(&store, ".claude.ai", "", "session", "made-up");
+    store.execute_batch("PRAGMA user_version = 16").unwrap();
+    drop(store);
+
+    let error = firefox::read_cookies(&path, &picked(&["claude.ai"]))
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("version 16"), "{error}");
+    assert!(error.contains("Update Firefox"), "{error}");
+    assert!(!error.contains("made-up"), "{error}");
 }

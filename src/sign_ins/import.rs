@@ -2,10 +2,11 @@ use super::chromium::{self, ChromiumError, Keys};
 use super::cookie::{Cookie, DomainSummary};
 use super::crypto::{PEANUTS, chromium_key};
 use super::firefox::{self, FirefoxError};
+use super::firefox_profile;
 use super::host::{HostProfile, firefox_install_sections};
-use super::in_use::browser_running;
+use super::in_use::{browser_running, firefox_profile_running};
 use super::store::StoreError;
-use super::words::other_repository_notice;
+use super::words::{link_notice, other_repository_notice};
 use super::{Browser, Claim, Domain, Family, ProjectSignIns, Repository};
 use crate::process::{ProcessError, ProcessRunner};
 use crate::project::PersistPath;
@@ -75,6 +76,12 @@ pub enum ImportError {
     },
     #[error(transparent)]
     Store(#[from] StoreError),
+    #[error("{}", link_notice(.project, .path))]
+    Link { path: PathBuf, project: String },
+    #[error(
+        "The saved Firefox sign-ins of {project} name the profile {path}, which isn't a folder inside them, so keek wrote nothing. Run `keek sign-ins forget {project}` and sign in again."
+    )]
+    ProfileOutside { path: String, project: String },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -120,6 +127,7 @@ pub async fn import(
             path: target.suggested_root(),
         })?;
     let checked = request.clone();
+    let checked_root = root.clone();
     let kept = request.folder.kept(&root);
     let checked_kept = kept.clone();
     blocking(move || {
@@ -128,7 +136,8 @@ pub async fn import(
         {
             bound(&checked, Claim::OtherRepository(record.repository))?;
         }
-        match browser_running(&checked_kept, target) {
+        checked.folder.refuse_links(&checked_root)?;
+        let running = |result: io::Result<bool>| match result {
             Ok(false) => Ok(()),
             Ok(true) => Err(ImportError::BrowserRunning {
                 browser: target,
@@ -139,11 +148,28 @@ pub async fn import(
                 browser: target,
                 source,
             }),
+        };
+        running(browser_running(&checked_kept, target))?;
+        match target.family() {
+            Family::Chromium => Ok(()),
+            Family::Firefox => match firefox_profile::chosen_profile(&checked_kept) {
+                Ok(Some(profile)) => running(firefox_profile_running(&checked_kept.join(profile))),
+                Ok(None) => Ok(()),
+                Err(error) => Err(firefox_error(error, &checked, &checked_root)),
+            },
         }
     })
     .await?;
 
-    let cookies = read_picked(&request.source, &request.domains, runner, runtime_dir).await?;
+    let cookies: Vec<Cookie> = read_picked(&request.source, &request.domains, runner, runtime_dir)
+        .await?
+        .into_iter()
+        .filter(|cookie| cookie.is_live(now))
+        .collect();
+    let domains: BTreeSet<Domain> = cookies
+        .iter()
+        .map(|cookie| Domain::from_host(&cookie.host))
+        .collect();
     let request = request.clone();
     blocking(move || {
         let folder = &request.folder;
@@ -152,38 +178,68 @@ pub async fn import(
             folder.prepare(&request.repository, &request.persist, now)?,
         )?;
         let written = match target.family() {
-            Family::Chromium => {
-                chromium::write_cookies(&kept, &cookies, now).map_err(|error| match error {
-                    ChromiumError::UnknownColumn { column } => ImportError::UnknownColumn {
-                        browser: target,
-                        column,
-                    },
-                    error => ImportError::Chromium(error),
-                })?
-            }
+            Family::Chromium => chromium::write_cookies(&kept, &cookies, now)
+                .map_err(|error| chromium_error(error, &request, &root))?,
             Family::Firefox => {
                 let sections = firefox_install_sections(&request.home);
-                firefox::write_cookies(&kept, &sections, &cookies, now).map_err(
-                    |error| match error {
-                        FirefoxError::UnknownColumn { column } => ImportError::UnknownColumn {
-                            browser: target,
-                            column,
-                        },
-                        error => ImportError::Firefox(error),
-                    },
-                )?
+                firefox::write_cookies(&kept, &sections, &cookies, now)
+                    .map_err(|error| firefox_error(error, &request, &root))?
             }
         };
         bound(
             &request,
-            folder.add_domains(&request.domains, &request.repository, now)?,
+            folder.add_domains(&domains, &request.repository, now)?,
         )?;
         Ok(Imported {
             cookies: written,
-            domains: request.domains,
+            domains,
         })
     })
     .await
+}
+
+fn chromium_error(
+    error: ChromiumError,
+    request: &ImportRequest,
+    root: &PersistPath,
+) -> ImportError {
+    match error {
+        ChromiumError::UnknownColumn { column } => ImportError::UnknownColumn {
+            browser: request.target,
+            column,
+        },
+        ChromiumError::Link { path } => ImportError::Link {
+            path: ProjectSignIns::kept_relative(root).join(path),
+            project: request.project.to_string(),
+        },
+        error @ (ChromiumError::Store(_)
+        | ChromiumError::KeyringNeeded { .. }
+        | ChromiumError::Decrypt { .. }
+        | ChromiumError::UnknownEncryption { .. }
+        | ChromiumError::HostHash { .. }
+        | ChromiumError::NotText { .. }
+        | ChromiumError::Create { .. }) => ImportError::Chromium(error),
+    }
+}
+
+fn firefox_error(error: FirefoxError, request: &ImportRequest, root: &PersistPath) -> ImportError {
+    match error {
+        FirefoxError::UnknownColumn { column } => ImportError::UnknownColumn {
+            browser: request.target,
+            column,
+        },
+        FirefoxError::Link { path } => ImportError::Link {
+            path: ProjectSignIns::kept_relative(root).join(path),
+            project: request.project.to_string(),
+        },
+        FirefoxError::ProfileOutside { path } => ImportError::ProfileOutside {
+            path,
+            project: request.project.to_string(),
+        },
+        error @ (FirefoxError::Store(_)
+        | FirefoxError::Profile { .. }
+        | FirefoxError::OldStore { .. }) => ImportError::Firefox(error),
+    }
 }
 
 fn bound(request: &ImportRequest, claim: Claim) -> Result<(), ImportError> {
@@ -215,9 +271,10 @@ pub async fn list_domains(
     let (profile, runtime_dir) = (profile.clone(), runtime_dir.to_owned());
     blocking(move || {
         let copy = StoreCopy::of(&profile, &runtime_dir)?;
+        let now = Utc::now();
         match profile.browser.family() {
-            Family::Chromium => Ok(chromium::domains(&copy.store)?),
-            Family::Firefox => Ok(firefox::domains(&copy.store)?),
+            Family::Chromium => Ok(chromium::domains(&copy.store, now)?),
+            Family::Firefox => Ok(firefox::domains(&copy.store, now)?),
         }
     })
     .await
@@ -293,7 +350,7 @@ pub async fn keyring_secret(
         }
         Err(ProcessError::Io { .. }) => Err(refused("secret-tool isn't installed or didn't start")),
         Err(ProcessError::Timeout { .. } | ProcessError::Stalled { .. }) => {
-            Err(refused("the keyring didn't answer within 30 s"))
+            Err(refused("the keyring didn't answer within 30 seconds"))
         }
     }
 }

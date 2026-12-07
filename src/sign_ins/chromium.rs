@@ -1,6 +1,7 @@
 use super::Domain;
 use super::cookie::{Cookie, DomainSummary, SameSite, summarize};
 use super::crypto::{self, CryptoError};
+use super::links::first_link_in_store;
 use super::sqlite::unknown_required_column;
 use chrono::{DateTime, Utc};
 use ring::digest::{SHA256, digest};
@@ -89,6 +90,11 @@ pub enum ChromiumError {
         "keek can't create the cookie store folder {path}: {source}. Check the folder's permissions, and try again."
     )]
     Create { path: PathBuf, source: io::Error },
+    #[error(
+        "keek won't use {} in the saved browser profile, because it is a symbolic link and could lead outside it. Forget this Project's saved sign-ins with `keek sign-ins forget`, and sign in again.",
+        .path.display()
+    )]
+    Link { path: PathBuf },
 }
 
 /// The profile's cookie store, if it has one.
@@ -98,16 +104,22 @@ pub fn store_in(profile: &Path) -> Option<PathBuf> {
         .find(|store| store.is_file())
 }
 
-pub fn domains(db: &Path) -> Result<Vec<DomainSummary>, ChromiumError> {
+pub fn domains(db: &Path, now: DateTime<Utc>) -> Result<Vec<DomainSummary>, ChromiumError> {
     let store = open(db)?;
-    let mut statement = store
-        .prepare("SELECT host_key, last_access_utc FROM cookies WHERE top_frame_site_key = ''")?;
+    let mut statement = store.prepare(
+        "SELECT host_key, last_access_utc, has_expires, expires_utc FROM cookies \
+         WHERE top_frame_site_key = ''",
+    )?;
     let rows = statement
         .query_map([], |row| {
-            Ok((row.get::<_, String>(0)?, chromium_time(row.get(1)?)))
+            Ok((
+                row.get::<_, String>(0)?,
+                chromium_time(row.get(1)?),
+                expiry(row.get(2)?, row.get(3)?),
+            ))
         })?
         .collect::<Result<Vec<_>, _>>()?;
-    Ok(summarize(rows))
+    Ok(summarize(rows, now))
 }
 
 pub fn needs_keyring(db: &Path, domains: &BTreeSet<Domain>) -> Result<bool, ChromiumError> {
@@ -132,7 +144,7 @@ pub fn read_cookies(
                 host: row.host,
                 name: row.name,
                 path: row.path,
-                expires: (row.has_expires && row.expires != 0).then(|| chromium_time(row.expires)),
+                expires: expiry(row.has_expires, row.expires),
                 created: chromium_time(row.created),
                 last_access: chromium_time(row.last_access),
                 secure: row.secure,
@@ -150,6 +162,17 @@ pub fn write_cookies(
     cookies: &[Cookie],
     now: DateTime<Utc>,
 ) -> Result<usize, ChromiumError> {
+    let db = Path::new(PROFILE).join(STORE);
+    match first_link_in_store(root, &db) {
+        Ok(None) => {}
+        Ok(Some(path)) => return Err(ChromiumError::Link { path }),
+        Err(source) => {
+            return Err(ChromiumError::Create {
+                path: root.join(db),
+                source,
+            });
+        }
+    }
     let mut store = open_or_create(&root.join(PROFILE))?;
     if let Some(column) = unknown_required_column(&store, "cookies", &FILLED)? {
         return Err(ChromiumError::UnknownColumn { column });
@@ -199,8 +222,11 @@ pub fn write_cookies(
 
 fn open_or_create(profile: &Path) -> Result<Connection, ChromiumError> {
     let db = profile.join(STORE);
+    let open_unlinked = |db| {
+        Connection::open_with_flags(db, OpenFlags::default() | OpenFlags::SQLITE_OPEN_NOFOLLOW)
+    };
     if db.is_file() {
-        return Ok(Connection::open(db)?);
+        return Ok(open_unlinked(db)?);
     }
     DirBuilder::new()
         .recursive(true)
@@ -210,7 +236,7 @@ fn open_or_create(profile: &Path) -> Result<Connection, ChromiumError> {
             path: profile.to_owned(),
             source,
         })?;
-    let store = Connection::open(db)?;
+    let store = open_unlinked(db)?;
     store.execute_batch(SCHEMA_V24)?;
     store.execute_batch(META_V24)?;
     Ok(store)
@@ -311,6 +337,10 @@ fn plaintext(row: &StoredRow, keys: &Keys, version: i64) -> Result<String, Chrom
         plain.drain(..HOST_HASH_LEN);
     }
     String::from_utf8(plain).map_err(|_| ChromiumError::NotText { host: host() })
+}
+
+fn expiry(has_expires: bool, expires: i64) -> Option<DateTime<Utc>> {
+    (has_expires && expires != 0).then(|| chromium_time(expires))
 }
 
 fn chromium_time(micros: i64) -> DateTime<Utc> {

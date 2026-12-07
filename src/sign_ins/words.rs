@@ -1,8 +1,16 @@
 use super::Repository;
+use std::path::Path;
 
 pub fn other_repository_notice(project: &str, repository: &Repository) -> String {
     format!(
         "This Project's saved sign-ins belong to {repository}, so this session starts signed out. Run `keek sign-ins forget {project}` to start them again from this repository."
+    )
+}
+
+pub fn link_notice(project: &str, path: &Path) -> String {
+    format!(
+        "keek won't use {} in the saved sign-ins of {project}, because it is a symbolic link and could lead outside them. Run `keek sign-ins forget {project}` and sign in again.",
+        path.display()
     )
 }
 

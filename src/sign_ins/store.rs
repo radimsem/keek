@@ -1,4 +1,6 @@
 use super::Repository;
+use super::links::first_link;
+use super::words::link_notice;
 use crate::project::PersistPath;
 use crate::session_folder::SessionName;
 use chrono::{DateTime, TimeDelta, Utc};
@@ -12,6 +14,7 @@ use std::path::{Path, PathBuf};
 
 pub const UNUSED_LIMIT: TimeDelta = TimeDelta::days(30);
 const RECORD_NAME: &str = "sign-ins.json";
+const KEPT_HOME: &str = "home";
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(transparent)]
@@ -76,6 +79,8 @@ pub enum StoreError {
     Write { path: PathBuf, source: io::Error },
     #[error("Could not delete saved sign-ins folder {path}: {source}. Check its permissions.")]
     Delete { path: PathBuf, source: io::Error },
+    #[error("{}", link_notice(.project, .path))]
+    Link { path: PathBuf, project: String },
 }
 
 impl ProjectSignIns {
@@ -91,7 +96,29 @@ impl ProjectSignIns {
     }
 
     pub fn kept(&self, path: &PersistPath) -> PathBuf {
-        self.path.join("home").join(path.as_path())
+        self.path.join(Self::kept_relative(path))
+    }
+
+    /// Where `kept` puts `path`, relative to the Project's folder.
+    pub fn kept_relative(path: &PersistPath) -> PathBuf {
+        Path::new(KEPT_HOME).join(path.as_path())
+    }
+
+    /// Refuses a kept `path` with a symbolic link anywhere below the Project's folder, so a
+    /// session never binds or writes through a link an earlier session planted.
+    pub fn refuse_links(&self, path: &PersistPath) -> Result<(), StoreError> {
+        let relative = Self::kept_relative(path);
+        match first_link(&self.path, &relative) {
+            Ok(None) => Ok(()),
+            Ok(Some(path)) => Err(StoreError::Link {
+                path,
+                project: self.project.clone(),
+            }),
+            Err(source) => Err(StoreError::Read {
+                path: self.path.join(relative),
+                source,
+            }),
+        }
     }
 
     pub fn record(&self) -> Result<Option<SignInsRecord>, StoreError> {
@@ -123,6 +150,9 @@ impl ProjectSignIns {
         let record = self.record_for_use(repository, now)?;
         if &record.repository != repository {
             return Ok(Claim::OtherRepository(record.repository));
+        }
+        for path in persist {
+            self.refuse_links(path)?;
         }
         for path in persist {
             create_private_dir(&self.kept(path))?;

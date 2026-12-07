@@ -10,6 +10,7 @@ pub mod host;
 pub mod import;
 pub mod in_use;
 mod ini;
+mod links;
 pub mod repository;
 mod sqlite;
 pub mod store;
@@ -19,6 +20,8 @@ pub mod words;
 mod host_tests;
 #[cfg(test)]
 mod import_tests;
+#[cfg(test)]
+mod kept_link_tests;
 #[cfg(test)]
 mod stores_tests;
 #[cfg(test)]

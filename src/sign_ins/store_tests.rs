@@ -180,3 +180,30 @@ fn domains_from_another_repository_are_not_added() {
     assert!(record.domains.is_empty());
     assert_eq!(record.last_used, at(0));
 }
+
+#[test]
+fn a_kept_path_through_a_symlink_is_refused_before_anything_is_bound() {
+    let root = tempfile::tempdir().unwrap();
+    let folder = ProjectSignIns::new(root.path(), &"claude-desktop".parse().unwrap());
+    let elsewhere = root.path().join("elsewhere");
+    fs::create_dir_all(&elsewhere).unwrap();
+    fs::create_dir_all(folder.path().join("home")).unwrap();
+    std::os::unix::fs::symlink(&elsewhere, folder.path().join("home/.config")).unwrap();
+
+    let error = folder
+        .prepare(
+            &repo("https://example.test/app.git"),
+            &paths(&[".config/chromium"]),
+            at(0),
+        )
+        .unwrap_err()
+        .to_string();
+
+    assert!(error.contains("home/.config"), "{error}");
+    assert!(error.contains("symbolic link"), "{error}");
+    assert!(
+        error.contains("keek sign-ins forget claude-desktop"),
+        "{error}"
+    );
+    assert!(!elsewhere.join("chromium").exists());
+}

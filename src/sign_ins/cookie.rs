@@ -23,6 +23,15 @@ impl Cookie {
     pub(super) fn kept_until(&self, now: DateTime<Utc>) -> DateTime<Utc> {
         self.expires.unwrap_or(now + SESSION_COOKIE_KEPT)
     }
+
+    pub(super) fn is_live(&self, now: DateTime<Utc>) -> bool {
+        live(self.expires, now)
+    }
+}
+
+/// Whether a cookie expiring at `expires` outlives `now`; one without an expiry always does.
+fn live(expires: Option<DateTime<Utc>>, now: DateTime<Utc>) -> bool {
+    expires.is_none_or(|expires| expires > now)
 }
 
 impl fmt::Debug for Cookie {
@@ -58,10 +67,17 @@ pub struct DomainSummary {
     pub last_used: DateTime<Utc>,
 }
 
-/// Folds `(host, last access)` rows into one summary per domain, ordered by domain.
-pub(super) fn summarize(rows: Vec<(String, DateTime<Utc>)>) -> Vec<DomainSummary> {
+/// Folds the live ones of `(host, last access, expiry)` rows into one summary per domain,
+/// ordered by domain.
+pub(super) fn summarize(
+    rows: Vec<(String, DateTime<Utc>, Option<DateTime<Utc>>)>,
+    now: DateTime<Utc>,
+) -> Vec<DomainSummary> {
     let mut domains = BTreeMap::<Domain, DomainSummary>::new();
-    for (host, last_access) in rows {
+    for (host, last_access, _) in rows
+        .into_iter()
+        .filter(|(_, _, expires)| live(*expires, now))
+    {
         let domain = Domain::from_host(&host);
         let summary = domains
             .entry(domain.clone())

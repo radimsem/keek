@@ -24,18 +24,21 @@ pub fn browser_running(root: &Path, browser: Browser) -> io::Result<bool> {
             };
             for entry in entries {
                 let entry = entry?;
-                if !entry.file_type()?.is_dir() {
-                    continue;
-                }
-                match File::open(entry.path().join(PARENTLOCK)) {
-                    Ok(file) if write_locked(&file)? => return Ok(true),
-                    Ok(_) => {}
-                    Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-                    Err(error) => return Err(error),
+                if entry.file_type()?.is_dir() && firefox_profile_running(&entry.path())? {
+                    return Ok(true);
                 }
             }
             Ok(false)
         }
+    }
+}
+
+/// Whether a Firefox runs on the profile folder `profile`.
+pub fn firefox_profile_running(profile: &Path) -> io::Result<bool> {
+    match File::open(profile.join(PARENTLOCK)) {
+        Ok(file) => write_locked(&file),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(error),
     }
 }
 
@@ -56,13 +59,13 @@ fn write_locked(file: &File) -> io::Result<bool> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::browser_running;
     use crate::sign_ins::Browser;
     use std::fs::{self, File};
     use std::os::fd::AsRawFd;
 
-    fn set_lock(file: &File, kind: libc::c_short) {
+    pub(in crate::sign_ins) fn set_lock(file: &File, kind: libc::c_short) {
         let lock = libc::flock {
             l_type: kind,
             l_whence: libc::SEEK_SET as libc::c_short,

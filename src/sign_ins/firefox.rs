@@ -1,6 +1,7 @@
 use super::Domain;
 use super::cookie::{Cookie, DomainSummary, SameSite, summarize};
 use super::firefox_profile::profile_for_writing;
+use super::links::first_link_in_store;
 use super::sqlite::unknown_required_column;
 use chrono::{DateTime, Utc};
 use rusqlite::{Connection, OpenFlags, Row, params};
@@ -15,6 +16,8 @@ PRAGMA user_version = 17;
 ";
 
 pub const STORE: &str = "cookies.sqlite";
+/// Firefox stored `expiry` in seconds before Firefox 142; version 17 is Firefox 161's format.
+const OLDEST_READ_VERSION: i64 = 17;
 const FILLED: [&str; 15] = [
     "originAttributes",
     "name",
@@ -47,22 +50,53 @@ pub enum FirefoxError {
         "keek can't prepare the Firefox profile in {path}: {source}. Check the folder's permissions, and try again."
     )]
     Profile { path: PathBuf, source: io::Error },
+    #[error(
+        "This Firefox cookie store is version {version}, and keek reads only version {OLDEST_READ_VERSION}, from Firefox 161, or later. Update Firefox, open it once, and try again."
+    )]
+    OldStore { version: i64 },
+    #[error(
+        "keek won't use {} in the saved Firefox profile, because it is a symbolic link and could lead outside it. Forget this Project's saved sign-ins with `keek sign-ins forget`, and sign in again.",
+        .path.display()
+    )]
+    Link { path: PathBuf },
+    #[error(
+        "The saved Firefox profiles.ini names the profile {path}, which isn't a folder beside it, so keek wrote nothing. Forget this Project's saved sign-ins with `keek sign-ins forget`, and sign in again."
+    )]
+    ProfileOutside { path: String },
 }
 
-pub fn domains(db: &Path) -> Result<Vec<DomainSummary>, FirefoxError> {
+/// Turns what `first_link` found for `relative` below `root` into a refusal.
+pub(super) fn refuse_found_link(
+    root: &Path,
+    relative: &Path,
+    found: io::Result<Option<PathBuf>>,
+) -> Result<(), FirefoxError> {
+    match found {
+        Ok(None) => Ok(()),
+        Ok(Some(path)) => Err(FirefoxError::Link { path }),
+        Err(source) => Err(FirefoxError::Profile {
+            path: root.join(relative),
+            source,
+        }),
+    }
+}
+
+pub fn domains(db: &Path, now: DateTime<Utc>) -> Result<Vec<DomainSummary>, FirefoxError> {
     let store = open(db)?;
     let mut statement = store.prepare(
-        "SELECT host, lastAccessed FROM moz_cookies WHERE originAttributes = '' AND host IS NOT NULL",
+        "SELECT host, lastAccessed, expiry FROM moz_cookies \
+         WHERE originAttributes = '' AND host IS NOT NULL",
     )?;
     let rows = statement
         .query_map([], |row| {
             Ok((
                 row.get::<_, String>(0)?,
                 micros(row.get::<_, Option<i64>>(1)?),
+                expiry(row.get(2)?),
             ))
         })?
         .collect::<Result<Vec<_>, _>>()?;
-    Ok(summarize(rows))
+    Ok(summarize(rows, now))
 }
 
 pub fn read_cookies(db: &Path, domains: &BTreeSet<Domain>) -> Result<Vec<Cookie>, FirefoxError> {
@@ -91,14 +125,12 @@ pub fn write_cookies(
     cookies: &[Cookie],
     now: DateTime<Utc>,
 ) -> Result<usize, FirefoxError> {
-    let profile =
-        profile_for_writing(root, install_sections).map_err(|source| FirefoxError::Profile {
-            path: root.to_owned(),
-            source,
-        })?;
-    let db = profile.join(STORE);
+    let db = profile_for_writing(root, install_sections)?.join(STORE);
+    refuse_found_link(root, &db, first_link_in_store(root, &db))?;
+    let db = root.join(db);
     let created = !db.is_file();
-    let mut store = Connection::open(db)?;
+    let mut store =
+        Connection::open_with_flags(db, OpenFlags::default() | OpenFlags::SQLITE_OPEN_NOFOLLOW)?;
     if created {
         store.execute_batch(SCHEMA_V17)?;
     }
@@ -138,10 +170,12 @@ pub fn write_cookies(
 }
 
 fn open(db: &Path) -> Result<Connection, FirefoxError> {
-    Ok(Connection::open_with_flags(
-        db,
-        OpenFlags::SQLITE_OPEN_READ_ONLY,
-    )?)
+    let store = Connection::open_with_flags(db, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    let version: i64 = store.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    if version < OLDEST_READ_VERSION {
+        return Err(FirefoxError::OldStore { version });
+    }
+    Ok(store)
 }
 
 fn cookie(row: &Row<'_>) -> rusqlite::Result<Cookie> {
@@ -150,15 +184,17 @@ fn cookie(row: &Row<'_>) -> rusqlite::Result<Cookie> {
         name: row.get::<_, Option<String>>(1)?.unwrap_or_default(),
         value: row.get::<_, Option<String>>(2)?.unwrap_or_default(),
         path: row.get::<_, Option<String>>(3)?.unwrap_or_default(),
-        expires: row
-            .get::<_, Option<i64>>(4)?
-            .and_then(DateTime::from_timestamp_millis),
+        expires: expiry(row.get(4)?),
         created: micros(row.get(5)?),
         last_access: micros(row.get(6)?),
         secure: row.get::<_, Option<bool>>(7)?.unwrap_or_default(),
         http_only: row.get::<_, Option<bool>>(8)?.unwrap_or_default(),
         same_site: same_site(row.get::<_, Option<i64>>(9)?.unwrap_or_default()),
     })
+}
+
+fn expiry(stored: Option<i64>) -> Option<DateTime<Utc>> {
+    stored.and_then(DateTime::from_timestamp_millis)
 }
 
 fn micros(stored: Option<i64>) -> DateTime<Utc> {
