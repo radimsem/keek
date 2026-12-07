@@ -6,6 +6,15 @@ enum Occupant<'a> {
     Ended(&'a SessionName, &'a EndedCard),
 }
 
+impl Occupant<'_> {
+    fn identity(&self) -> (&SessionName, &str) {
+        match self {
+            Self::Running(name, entry) => (name, &entry.project),
+            Self::Ended(name, card) => (name, &card.project),
+        }
+    }
+}
+
 impl Registry {
     fn occupant(&self, n: usize) -> Option<Occupant<'_>> {
         let slot = SlotId(n.checked_sub(1)?);
@@ -26,10 +35,7 @@ impl Registry {
         let Some(occupant) = self.occupant(n) else {
             return refuse(format!("Session {n} isn't open. Nothing was stopped."));
         };
-        let (current, project) = match &occupant {
-            Occupant::Running(name, entry) => (*name, &entry.project),
-            Occupant::Ended(name, card) => (*name, &card.project),
-        };
+        let (current, project) = occupant.identity();
         if current != id {
             return refuse(format!(
                 "Session {n} is now {project}, not the one you meant. Nothing was stopped."
@@ -56,6 +62,29 @@ impl Registry {
         entry.held = Some(Vec::new());
         entry.stop.send_replace(());
         Response::Accepted
+    }
+
+    pub(super) async fn dismiss_session(&mut self, n: usize, id: &SessionName) -> Response {
+        let Some(occupant) = self.occupant(n) else {
+            return Response::Refused {
+                message: format!("Session {n} isn't open. Nothing was dismissed."),
+            };
+        };
+        let (current, project) = occupant.identity();
+        if current != id {
+            return Response::Refused {
+                message: format!(
+                    "Session {n} is now {project}, not the one you meant. Nothing was stopped."
+                ),
+            };
+        }
+        let running = format!("{project} is still running. Stop it to close its card.");
+        if self.dismiss(id).await {
+            self.admit_waiting().await;
+            Response::Accepted
+        } else {
+            Response::Refused { message: running }
+        }
     }
 
     pub async fn finished(&mut self, finished: Finished) {

@@ -140,13 +140,7 @@ impl Registry {
     pub async fn control(&mut self, command: crate::viewer::ViewerCommand) {
         let (session, command) = match command {
             crate::viewer::ViewerCommand::Dismiss(session) => {
-                if let Some(card) = self.cards.remove(&session) {
-                    self.leave_card(&session, card.slot, card.frame).await;
-                } else if let Some(entry) = self.sessions.get_mut(&session)
-                    && matches!(entry.events.borrow().state, SessionState::Ended(_))
-                {
-                    entry.card = CardDisposition::Dismiss;
-                }
+                self.dismiss(&session).await;
                 self.admit_waiting().await;
                 return;
             }
@@ -172,6 +166,18 @@ impl Registry {
         {
             tracing::warn!(%error, "Takeover command could not be delivered");
         }
+    }
+    async fn dismiss(&mut self, session: &SessionName) -> bool {
+        if let Some(card) = self.cards.remove(session) {
+            self.leave_card(session, card.slot, card.frame).await;
+        } else if let Some(entry) = self.sessions.get_mut(session)
+            && matches!(entry.events.borrow().state, SessionState::Ended(_))
+        {
+            entry.card = CardDisposition::Dismiss;
+        } else {
+            return false;
+        }
+        true
     }
     pub fn len(&self) -> usize {
         self.sessions.len() + self.preparing.len()
@@ -344,6 +350,9 @@ impl Registry {
             }
             Request::StopSession { n, id } => {
                 let _ = reply.send(self.stop_session(n, &id));
+            }
+            Request::DismissSession { n, id } => {
+                let _ = reply.send(self.dismiss_session(n, &id).await);
             }
             Request::Shutdown => {
                 let response = self.shutdown();

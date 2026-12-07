@@ -65,6 +65,7 @@ fn can_wait(request: &Request) -> bool {
         | Request::SetProjectProfile { .. }
         | Request::CancelWait { .. }
         | Request::StopSession { .. }
+        | Request::DismissSession { .. }
         | Request::Shutdown => false,
     }
 }

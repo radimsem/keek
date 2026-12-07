@@ -68,6 +68,13 @@ fn every_message() -> Result<Vec<Message>> {
             id,
             request: Request::CancelWait { id: WaitId(42) },
         },
+        Message::Request {
+            id,
+            request: Request::DismissSession {
+                n: 1,
+                id: session.clone(),
+            },
+        },
         Message::Response {
             id,
             response: Response::Accepted,

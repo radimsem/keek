@@ -108,6 +108,10 @@ pub enum Request {
         n: usize,
         id: SessionName,
     },
+    DismissSession {
+        n: usize,
+        id: SessionName,
+    },
     /// Asks the daemon to exit. It refuses while an Agent Session is open.
     Shutdown,
 }

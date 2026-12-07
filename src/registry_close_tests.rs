@@ -5,7 +5,7 @@ use super::{
 use crate::ipc::ControlState;
 use crate::session::{Mounts, OpenDriverFuture, Opening};
 use crate::sign_ins::SignInsRole;
-use crate::viewer::ViewerCommand;
+use crate::viewer::{SlotId, ViewerCommand, ViewerMessage};
 use std::time::Duration;
 use std::{future::Future, pin::Pin};
 use tokio::sync::Notify;
@@ -375,4 +375,46 @@ async fn a_stop_for_an_empty_slot_is_refused() {
         refused(stop(&mut h, 3, &name).await),
         "Session 3 isn't open. Nothing was stopped."
     );
+}
+
+#[tokio::test]
+async fn dismissing_an_ended_card_closes_it() {
+    let mut h = Harness::new(4);
+    let (viewer, mut messages) = crate::viewer::channel();
+    h.registry.dependencies.viewer = viewer;
+    let name = h.open(h.worktree("one")).await;
+    h.finish(name.clone()).await;
+    assert!(h.registry.cards.contains_key(&name));
+    while messages.try_recv().is_ok() {}
+
+    assert_eq!(
+        h.request(Request::DismissSession { n: 1, id: name }).await,
+        Response::Accepted
+    );
+    assert!(h.registry.cards.is_empty());
+    assert!(matches!(
+        messages.try_recv().unwrap(),
+        ViewerMessage::Closed(SlotId(0))
+    ));
+}
+
+#[tokio::test]
+async fn dismissing_a_running_session_is_refused() {
+    let mut h = Harness::new(4);
+    let name = h.open(h.worktree("one")).await;
+    assert_eq!(
+        refused(
+            h.request(Request::DismissSession {
+                n: 1,
+                id: name.clone(),
+            })
+            .await
+        ),
+        "app is still running. Stop it to close its card."
+    );
+    assert!(matches!(
+        h.request(call(&name, "click")).await,
+        Response::ToolResult(_)
+    ));
+    h.finish(name).await;
 }
