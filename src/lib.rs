@@ -33,6 +33,7 @@ pub mod session_folder;
 pub mod sign_ins;
 pub mod takeover_clipboard;
 pub mod timeline;
+pub mod timeline_close;
 pub mod title_card;
 pub mod toolchain;
 pub mod verifier_protocol;
