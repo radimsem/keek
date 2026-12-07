@@ -227,6 +227,7 @@ fn the_file_is_replaced_whole_and_parses_after_two_writes() {
     let state = BarState {
         version: BAR_STATE_VERSION,
         sessions: vec![bar_session(&info(0), &working(), true, at(42))],
+        waiting: Vec::new(),
     };
     write(&path, &state).unwrap();
     write(&path, &state).unwrap();

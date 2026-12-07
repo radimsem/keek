@@ -1,7 +1,7 @@
 use super::*;
 use crate::{
     checklist::{SessionEnd, Verdict},
-    ipc::{ControlState, EndedSession, SessionState},
+    ipc::{ControlState, EndedSession, SessionState, WaitId},
     revision::Revision,
     slots::Slot,
     timeline::Millis,
@@ -217,6 +217,59 @@ async fn closing_the_last_card_removes_bar_json() {
 
     viewer.closed(SlotId(0)).await;
 
+    until_removed(&path).await;
+}
+
+fn waiting_open() -> WaitingInfo {
+    WaitingInfo {
+        id: WaitId(3),
+        project: "reports".into(),
+        branch: None,
+        since: chrono::DateTime::from_timestamp(60, 0).unwrap(),
+    }
+}
+
+#[tokio::test]
+async fn a_waiting_open_is_listed_under_waiting() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("bar.json");
+    let viewer = BarStateViewer::new(Arc::new(NoopViewer), path.clone());
+    let (_events, snapshots) = watch::channel(working());
+    viewer
+        .opened(info(0, CardSpot::Rail(RAIL)), snapshots)
+        .await;
+    let initial = until_written(&path, listed(1)).await;
+    assert_eq!(initial["waiting"], serde_json::json!([]));
+
+    viewer.waiting(vec![waiting_open()]).await;
+
+    let expected = serde_json::json!([{
+        "id": 3,
+        "project": "reports",
+        "branch": null,
+        "waiting_since": "1970-01-01T00:01:00Z"
+    }]);
+    let state = until_written(&path, |state| state["waiting"] == expected).await;
+    assert!(listed(1)(&state));
+}
+
+#[tokio::test]
+async fn bar_json_stays_while_an_open_waits_and_goes_when_the_queue_empties() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("bar.json");
+    let viewer = BarStateViewer::new(Arc::new(NoopViewer), path.clone());
+    let (_events, snapshots) = watch::channel(working());
+    viewer
+        .opened(info(0, CardSpot::Rail(RAIL)), snapshots)
+        .await;
+    until_written(&path, listed(1)).await;
+
+    viewer.waiting(vec![waiting_open()]).await;
+    viewer.closed(SlotId(0)).await;
+    let state = until_written(&path, listed(0)).await;
+    assert_eq!(state["waiting"].as_array().unwrap().len(), 1);
+
+    viewer.waiting(vec![]).await;
     until_removed(&path).await;
 }
 

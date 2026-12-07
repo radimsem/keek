@@ -1,4 +1,7 @@
-use crate::{ipc::SessionSnapshot, session_folder::SessionName};
+use crate::{
+    ipc::{SessionSnapshot, WaitId},
+    session_folder::SessionName,
+};
 use std::sync::Arc;
 use tokio::sync::{mpsc, watch};
 pub mod bar_viewer;
@@ -50,6 +53,13 @@ pub struct SessionInfo {
     pub spot: CardSpot,
     pub import: Option<crate::sign_ins::availability::ImportEntry>,
 }
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WaitingInfo {
+    pub id: WaitId,
+    pub project: String,
+    pub branch: Option<String>,
+    pub since: chrono::DateTime<chrono::Utc>,
+}
 pub type ViewerFuture<'a> = std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + 'a>>;
 pub trait Viewer: Send + Sync {
     fn supports_cards(&self) -> bool {
@@ -64,6 +74,10 @@ pub trait Viewer: Send + Sync {
         snapshots: watch::Receiver<SessionSnapshot>,
     ) -> ViewerFuture<'_>;
     fn closed(&self, slot: SlotId) -> ViewerFuture<'_>;
+    /// Replaces the entire queue in admission order.
+    fn waiting(&self, _: Vec<WaitingInfo>) -> ViewerFuture<'_> {
+        Box::pin(async {})
+    }
     fn arranged(&self, _: Vec<(SlotId, CardSpot)>) -> ViewerFuture<'_> {
         Box::pin(async {})
     }

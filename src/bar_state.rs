@@ -1,10 +1,10 @@
 use crate::{
     checklist::{Mark, SessionEnd, Verdict},
-    ipc::{ControlState, SessionSnapshot, SessionState, TakeoverPhase},
+    ipc::{ControlState, SessionSnapshot, SessionState, TakeoverPhase, WaitId},
     session_folder::SessionName,
     timeline::CheckOutcome,
     viewer::{
-        SessionInfo,
+        SessionInfo, WaitingInfo,
         footer_view::{SessionColour, action_words},
         rail_view::{ShowKeys, for_rail},
     },
@@ -43,6 +43,24 @@ pub enum BarStateError {
 pub struct BarState {
     pub version: u32,
     pub sessions: Vec<BarSession>,
+    pub waiting: Vec<BarWaiting>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct BarWaiting {
+    pub id: WaitId,
+    pub project: String,
+    pub branch: Option<String>,
+    pub waiting_since: DateTime<Utc>,
+}
+
+pub(crate) fn bar_waiting(info: &WaitingInfo) -> BarWaiting {
+    BarWaiting {
+        id: info.id,
+        project: info.project.clone(),
+        branch: info.branch.clone(),
+        waiting_since: info.since,
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
