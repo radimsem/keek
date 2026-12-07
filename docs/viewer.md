@@ -210,6 +210,7 @@ The widget reads the Bar State, a file keek publishes at `$XDG_RUNTIME_DIR/keek/
   "sessions": [
     {
       "n": 1,
+      "id": "myapp_09-14-03",
       "project": "myapp",
       "branch": "fix/17-login",
       "color": "#4ccce0",
@@ -227,10 +228,11 @@ The widget reads the Bar State, a file keek publishes at `$XDG_RUNTIME_DIR/keek/
 | Field | Meaning |
 |---|---|
 | `n` | The session's number, the one its Super+Ctrl+Alt key and `keek-show <n>` use. A new session can reuse a freed number, so `n` order isn't always opening order. |
+| `id` | The session's name, which `keek session stop` and `keek session dismiss` take as `--id`. |
 | `project`, `branch` | The Project name and the worktree's git branch. `branch` is `null` when keek can't read one. |
 | `color` | The session's cursor colour as a hex string. |
 | `opened_at` | When the session opened, in UTC (RFC 3339). |
-| `state` | `working`, `needs_you` (a Help Request is open), `takeover`, `takeover_paused` or `ended`. |
+| `state` | `opening` (setting up, nothing recorded yet), `working`, `needs_you` (a Help Request is open), `takeover`, `takeover_paused` or `ended`. |
 | `verdict` | `null` until the session ends, then `pass`, `needs_fixes`, `partly_verified` or `incomplete`. |
 | `detail` | The rail card's state line without an age: the last Action's words, the Help Request reason or the Verdict. It is empty during a Takeover. A widget shows elapsed time itself, from `opened_at`. |
 | `checks` | One letter per Check in checklist order: `p` passed, `f` failed, `s` skipped, `-` unmarked. |
