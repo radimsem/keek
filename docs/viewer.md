@@ -198,7 +198,9 @@ When the Agent Session used Saved Sign-ins, the Session Footer's Verdict detail 
 
 The Omarchy bar shows keek through a Bar Widget, which lives in its own repository, `radimsem/omarchy-keek` (plugin id `radimsem.keek`). Hyprland gives a named workspace a negative id, and the stock workspaces widget skips those, so the bar says nothing about the Agents Workspace without it. The widget needs Omarchy 4. keek never edits `shell.json`: the developer installs and enables the widget.
 
-The close button asks before it stops an opening or running session and stays available during a Takeover. For an opening session, it asks “Stop <project>?” and says “It hasn't started recording, so nothing is filed.” Confirming runs `keek session stop <n> --id <id>`. Closing an ended card runs `keek session dismiss <n> --id <id>` at once. Both commands use the number and session name from Bar State so a stale card cannot act on a session that took its place. They exit 0 on success or exit 1 with a line the widget shows on the card.
+The close button asks before it stops an opening or running session and stays available during a Takeover. For an opening session, it asks “Stop <project>?” and says “It hasn't started recording, so nothing is filed.” Confirming runs `keek session stop <n> --id <id>`. Closing an ended card runs `keek session dismiss <n> --id <id>` at once. Both commands use the number and session name from Bar State so a stale card cannot act on a session that took its place. Closing a waiting card runs `keek session cancel-wait <id>` with the waiting entry's numeric id.
+
+The three commands connect only to an already running daemon of the same build. They exit 0 on success or exit 1 with a single line on stderr that the widget shows on the card.
 
 The widget reads the Bar State, a file keek publishes at `$XDG_RUNTIME_DIR/keek/bar.json`, beside `daemon.sock`.
 

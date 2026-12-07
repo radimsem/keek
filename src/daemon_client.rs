@@ -1,6 +1,7 @@
-//! How `keek mcp` reaches the daemon: connect, start one if none is running, and
-//! replace an older one when ADR 0015 allows it.
+//! Session commands connect to the running daemon. MCP can also start a daemon
+//! or replace an older one when ADR 0015 allows it.
 
+use std::cmp;
 use std::collections::HashMap;
 use std::io;
 use std::os::unix::fs::OpenOptionsExt;
@@ -118,6 +119,12 @@ impl From<IpcError> for RequestError {
 
 #[derive(Debug, thiserror::Error)]
 pub enum ConnectError {
+    #[error("keek isn't running, so it has no session to change.")]
+    NotRunning,
+    #[error(
+        "This keek is {ours}, but the running keek daemon is {theirs}. Use the keek that runs the daemon."
+    )]
+    OtherBuild { ours: String, theirs: String },
     #[error(
         "keek mcp {ours} can't use keek daemon {theirs}, and the daemon can't be replaced while an Agent Session is open ({open_sessions} open). Close the open sessions, then start keek mcp again."
     )]
@@ -150,6 +157,23 @@ pub enum ConnectError {
     Connect(#[source] io::Error),
     #[error(transparent)]
     Request(#[from] RequestError),
+}
+
+pub async fn connect_existing(paths: &Paths) -> Result<DaemonClient, ConnectError> {
+    let stream = UnixStream::connect(paths.socket())
+        .await
+        .map_err(|error| match error.kind() {
+            io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused => ConnectError::NotRunning,
+            _ => ConnectError::Connect(error),
+        })?;
+    let mut connection = Connection::new(stream);
+    let (version, build) = hello(&mut connection).await?;
+    if let Some((_, ours, theirs)) =
+        build_mismatch(version, build, crate::build_id::current().await)
+    {
+        return Err(ConnectError::OtherBuild { ours, theirs });
+    }
+    Ok(DaemonClient::new(connection))
 }
 
 pub async fn connect_or_start(
@@ -202,39 +226,19 @@ async fn negotiate<S>(mut connection: Connection<S>) -> Result<Option<Connection
 where
     S: AsyncRead + AsyncWrite + Unpin,
 {
-    let theirs = match hello(&mut connection).await {
+    let (version, build) = match hello(&mut connection).await {
         Ok(theirs) => theirs,
         Err(RequestError::DaemonGone) => return Ok(None),
         Err(error) => return Err(error.into()),
     };
-    let (theirs, their_build) = theirs;
-    let our_build = crate::build_id::current().await;
-    let order = if theirs == VERSION {
-        our_build.map_or(std::cmp::Ordering::Equal, |ours| {
-            their_build.cmp(&Some(ours))
-        })
-    } else if is_newer_than_this_build(&theirs) {
-        std::cmp::Ordering::Greater
-    } else {
-        std::cmp::Ordering::Less
-    };
-    if order == std::cmp::Ordering::Equal {
+    let Some((order, ours, theirs)) =
+        build_mismatch(version, build, crate::build_id::current().await)
+    else {
         return Ok(Some(connection));
-    }
-    let (ours, theirs) = if theirs == VERSION {
-        let label = |build: Option<BuildId>| {
-            build.map_or_else(|| "unknown build".into(), |b| format!("build {b}"))
-        };
-        (
-            format!("{VERSION} ({})", label(our_build)),
-            format!("{theirs} ({})", label(their_build)),
-        )
-    } else {
-        (VERSION.to_owned(), theirs)
     };
     // ADR 0015 replaces only an older daemon. Without this, two installed builds would
     // keep evicting each other's daemon.
-    if order == std::cmp::Ordering::Greater {
+    if order == cmp::Ordering::Greater {
         return Err(ConnectError::DaemonIsNewer { ours, theirs });
     }
 
@@ -262,6 +266,34 @@ where
         ) => Err(RequestError::Unexpected(format!("{other:?}")).into()),
         Err(error) => Err(error.into()),
     }
+}
+
+fn build_mismatch(
+    theirs: String,
+    their_build: Option<BuildId>,
+    our_build: Option<BuildId>,
+) -> Option<(cmp::Ordering, String, String)> {
+    if theirs != VERSION {
+        let order = if is_newer_than_this_build(&theirs) {
+            cmp::Ordering::Greater
+        } else {
+            cmp::Ordering::Less
+        };
+        return Some((order, VERSION.to_owned(), theirs));
+    }
+
+    let order = their_build.cmp(&Some(our_build?));
+    if order == cmp::Ordering::Equal {
+        return None;
+    }
+    let label = |build: Option<BuildId>| {
+        build.map_or_else(|| "unknown build".into(), |b| format!("build {b}"))
+    };
+    Some((
+        order,
+        format!("{VERSION} ({})", label(our_build)),
+        format!("{theirs} ({})", label(their_build)),
+    ))
 }
 
 fn is_newer_than_this_build(theirs: &str) -> bool {

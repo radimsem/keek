@@ -201,6 +201,21 @@ async fn exchange_reports_a_daemon_that_hangs_up() {
 }
 
 #[tokio::test]
+async fn connect_existing_reports_no_daemon_and_starts_none() {
+    let dir = tempfile::tempdir().unwrap();
+    let paths = Paths::under_root(dir.path());
+    std::fs::create_dir_all(paths.runtime_dir()).unwrap();
+
+    let result = connect_existing(&paths).await;
+
+    assert!(
+        matches!(result, Err(ConnectError::NotRunning)),
+        "{result:?}"
+    );
+    assert!(!paths.socket().exists());
+}
+
+#[tokio::test]
 async fn a_daemon_that_never_answers_times_out_and_names_its_log() {
     let dir = tempfile::tempdir().unwrap();
     let paths = Paths::under_root(dir.path());

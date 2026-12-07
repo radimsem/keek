@@ -27,6 +27,7 @@ pub mod report;
 pub mod sandbox;
 pub mod security_context;
 pub mod session;
+pub mod session_cli;
 pub mod session_factory;
 pub mod session_folder;
 pub mod sign_ins;
