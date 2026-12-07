@@ -10,6 +10,7 @@ What changed in each keek release, for a person who uses it. The format follows 
 - Add the omarchy-keek Bar Widget to see open sessions in the Omarchy bar, spot a Help Request at a glance, and switch to the Agents Workspace and back.
 - keek's notifications show the keek logo.
 - The Verifier can hand routine steps to a fast Decision Model, such as TypeSafe's Jev, and keek acts only when the model is confident.
+- Keep a Project signed in between sessions: list the paths to keep under `persist` in its Project Profile, then sign in once during a Takeover or use Import sign-in to copy cookies for chosen domains from your browser. `keek sign-ins forget <project>` deletes them, and keek deletes them after 30 days unused.
 
 ### Changed
 
@@ -27,6 +28,7 @@ What changed in each keek release, for a person who uses it. The format follows 
 - A link the app opens, such as Sign in with Google, now opens in your default browser when the session has it, otherwise Chromium or Firefox, instead of whichever app the system listed first for https.
 - keek no longer crashes, ending every open session, when the pointer moves onto Checked in the Session Footer or onto a rail card.
 - Agent Sessions no longer stop at a password prompt for a new keyring. Apps and browsers in the session save secrets without asking.
+- A Help Request in the Session Footer shows how long it has waited before its reason, so a long reason no longer hides the wait.
 
 ## 0.2.0 - 2026-11-24
 
