@@ -127,12 +127,36 @@ pub struct Scan {
     pub has_older: bool,
 }
 
+#[derive(Debug, Serialize)]
+pub struct HistoryList {
+    pub version: u32,
+    pub sessions: Vec<HistoryEntry>,
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum HistoryError {
     #[error(
         "Cannot read {path}: {source}. Check that folder's permissions, then run keek history again."
     )]
     Read { path: PathBuf, source: io::Error },
+    #[error(
+        "Cannot list sessions as JSON ({0}). Check the Evidence paths, then run keek history again."
+    )]
+    Json(#[from] serde_json::Error),
+}
+
+/// With no limit, includes the last 30 days. With a limit, includes the newest sessions from any day.
+pub fn list_json(
+    keek_root: &Path,
+    today: NaiveDate,
+    limit: Option<usize>,
+) -> Result<String, HistoryError> {
+    let range = limit.map_or_else(|| ScanRange::Since(window_start(today)), ScanRange::Newest);
+    let list = HistoryList {
+        version: 1,
+        sessions: scan(keek_root, range)?.entries,
+    };
+    Ok(serde_json::to_string(&list)?)
 }
 
 #[must_use]

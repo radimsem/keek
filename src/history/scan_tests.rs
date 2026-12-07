@@ -5,7 +5,8 @@ use std::path::Path;
 use chrono::NaiveDate;
 
 use crate::history::{
-    EvidenceKind, EvidenceSize, HistoryVerdict, Record, ScanRange, older_start, scan, window_start,
+    EvidenceKind, EvidenceSize, HistoryVerdict, Record, ScanRange, list_json, older_start, scan,
+    window_start,
 };
 use crate::revision::Revision;
 use crate::timeline::{Millis, SessionTimeline};
@@ -45,6 +46,46 @@ fn closed_timeline() -> Vec<u8> {
         notes: Vec::new(),
     });
     serde_json::to_vec(&timeline).unwrap()
+}
+
+#[test]
+fn json_lists_sessions_with_their_record_and_evidence() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let today = date(2026, 12, 7);
+    put(
+        root,
+        "billing/2026-12-07/billing_14-03-22_needs-fixes_timeline.json",
+        &closed_timeline(),
+    );
+    put(
+        root,
+        "billing/2026-12-07/billing_14-03-22_needs-fixes_verification.mp4",
+        &[0; 32],
+    );
+
+    let value: serde_json::Value =
+        serde_json::from_str(&list_json(root, today, Some(10)).unwrap()).unwrap();
+    assert_eq!(value["version"], 1);
+    let first = &value["sessions"][0];
+    assert_eq!(first["verdict"], "needs_fixes");
+    assert_eq!(first["record"]["kind"], "full");
+    assert_eq!(first["record"]["ran_ms"], 408_000);
+    assert_eq!(
+        first["record"]["close"]["revision"]["branch"],
+        "feat/42-invoice-pdf"
+    );
+    assert_eq!(first["evidence"][0]["kind"], "verification_video");
+}
+
+#[test]
+fn a_missing_keek_folder_lists_no_sessions() {
+    let temp = tempfile::tempdir().unwrap();
+    let today = date(2026, 12, 7);
+    assert_eq!(
+        list_json(&temp.path().join("absent"), today, Some(10)).unwrap(),
+        r#"{"version":1,"sessions":[]}"#
+    );
 }
 
 #[test]
