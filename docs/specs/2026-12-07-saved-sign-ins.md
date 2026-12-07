@@ -37,7 +37,7 @@ Add to `docs/GLOSSARY.md` under Project:
 
 - `~/.local/share/keek/sign-ins/<project>/`, mode 0700, one folder per path the Project keeps, owned by the developer.
 - The Project Profile gains `persist = [".config/chromium", ".local/share/keyrings", ".config/Claude"]`, paths relative to `HOME`. No key, or an empty list, keeps today's fully ephemeral session.
-- A path must be relative, stay inside `HOME` after normalising, and not be `.cache` or a parent of it. `set_project_profile` refuses anything else with a message naming the path.
+- A path must be relative, stay inside `HOME` after normalising, not be `.cache`, `.config` or `.local` or a parent of them, since those hold keek's own session config, and not overlap another listed path. `set_project_profile` refuses anything else with a message naming the path.
 - The keek-setup skill proposes `persist` when it writes a profile for an app that signs in, and always lists `.local/share/keyrings` alongside, because the keyring seed (PR #119) leaves an existing keyring alone. PR #119 lands before this work.
 
 ### Bound to a repository
@@ -57,17 +57,21 @@ Add to `docs/GLOSSARY.md` under Project:
 - The picker (board 1a) lists the host browsers keek finds: Chromium, Chrome, Brave, Edge and Firefox profiles. The Omarchy default browser, read as `src/default_browser.rs` already does, is selected first and tagged "Omarchy default".
 - It lists the domains with cookies in the chosen profile, with cookie count and last use, a filter field, and checkboxes. Nothing is picked by default.
 - Reading: Chromium-family cookies are decrypted on the host with the key the browser keeps in the host keyring ("Chrome Safe Storage" and its siblings). Firefox cookies are read from `cookies.sqlite`. A copy of the database is read, never the live file.
-- Writing follows the sandbox's browser: the one the session opens, as `src/default_browser.rs` picks it (the developer's default when installed, else Chromium, else Firefox). keek knows each browser's profile path in the session `HOME` (`.config/chromium`, `.config/google-chrome`, `.config/BraveSoftware/Brave-Browser`, `.config/microsoft-edge`, `.mozilla/firefox`) and writes into that profile when `persist` lists it. Cookies from any host browser go into either store: the Chromium family's `Cookies` database or Firefox's `cookies.sqlite`.
+- Writing follows the sandbox's browser: the one the session opens, as `src/default_browser.rs` picks it (the developer's default when installed, else Chromium, else Firefox). keek knows each browser's profile path in the session `HOME` (`.config/chromium`, `.config/google-chrome`, `.config/BraveSoftware/Brave-Browser`, `.config/microsoft-edge`, `.config/mozilla/firefox` or `.mozilla/firefox`; Firefox makes the first in an empty `HOME`) and writes into that profile when `persist` lists it. Cookies from any host browser go into either store: the Chromium family's `Cookies` database or Firefox's `cookies.sqlite`.
 - My call: the sandbox's Chromium-family browser runs with `--password-store=basic`, so keek writes cookies with the browser's fixed fallback key and needs no key from the saved keyring. Saved Sign-ins are plain files at rest already (ADR 0018).
 - The picker opens from two places (board 1b):
-  - **Footer:** an "Import sign-in" secondary button in the Session Footer of every running session whose Project keeps a browser profile.
+  - **Footer:** an "Import sign-in" secondary button in the Session Footer of every running session whose Project has a non-empty `persist`. It is disabled, with the reasons below, when import can't run.
   - **Help Request:** the same button beside Take control while a Help Request is open. Both open the same picker.
 - Import into a running session needs the sandbox browser closed, because a running browser holds its cookie database and keeps cookies in memory. My call: while it runs, the picker's Import button is disabled with "Close <browser> in this session to import. Take control to close it." The developer closes it during a Takeover, imports, and the next start of the browser is signed in.
 - A session working on a discarded copy (another session of the Project holds the folder) shows the button disabled with "Another session of <project> holds its saved sign-ins. Import there, or after it ends." My call.
 - A Project whose `persist` lacks the sandbox browser's profile path shows the footer button disabled, with "Add <profile path> to persist in the Project Profile to import sign-ins." as its tooltip and in the picker, naming that browser's path.
-- CLI: `keek sign-ins import <project>` opens the same picker outside a session. `keek sign-ins forget <project>` deletes the Project's folder at once.
+- CLI: `keek sign-ins import <project>` opens the same picker outside a session. Into an empty folder it records the repository of the current directory's worktree. `keek sign-ins forget <project>` deletes the Project's folder at once.
 
 ### Expiry
+
+- A store that doesn't exist yet is created. An imported cookie without an expiry is kept for 24 hours.
+
+### Last use
 
 - Each Project's folder records its last use. At daemon start, keek deletes Saved Sign-ins unused for 30 days and logs which.
 
