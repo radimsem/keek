@@ -11,7 +11,7 @@ use crate::session::{
 };
 use crate::session_folder::{SessionFolder, SessionName};
 use crate::sign_ins::{Repository, SessionSignIns, SignInsRole};
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
@@ -28,6 +28,8 @@ pub struct Registry {
     pub background: JoinSet<()>,
     pub recovery: JoinSet<()>,
     pub preparing: JoinSet<Prepared>,
+    waiting: VecDeque<waiting::Waiter>,
+    next_wait: u64,
     // A finished build keeps its entry until the next prepare_project for that Project replaces it.
     prepares: HashMap<String, (PathBuf, watch::Receiver<Option<Response>>)>,
     pub catalog: watch::Receiver<Option<Result<Arc<Catalog>, String>>>,
@@ -119,6 +121,8 @@ impl Registry {
             background: JoinSet::new(),
             recovery: JoinSet::new(),
             preparing: JoinSet::new(),
+            waiting: VecDeque::new(),
+            next_wait: 1,
             prepares: HashMap::new(),
             catalog,
             dependencies,
@@ -140,6 +144,7 @@ impl Registry {
                 {
                     entry.card = CardDisposition::Dismiss;
                 }
+                self.admit_waiting().await;
                 return;
             }
             crate::viewer::ViewerCommand::Show(target) => {
@@ -172,7 +177,7 @@ impl Registry {
         !self.is_empty() || !self.cards.is_empty() || !self.recovery.is_empty()
     }
     pub fn is_empty(&self) -> bool {
-        self.sessions.is_empty() && self.preparing.is_empty()
+        self.sessions.is_empty() && self.preparing.is_empty() && self.waiting.is_empty()
     }
     pub fn shutdown(&mut self) -> Response {
         if self.is_empty() && self.recovery.is_empty() {
@@ -180,7 +185,7 @@ impl Registry {
             Response::ShuttingDown
         } else {
             Response::ShutdownRefused {
-                open_sessions: self.len() + self.recovery.len(),
+                open_sessions: self.len() + self.waiting.len() + self.recovery.len(),
             }
         }
     }
@@ -245,6 +250,7 @@ impl Registry {
         if let Some(reply) = finished.reply {
             let _ = reply.send(finished.response);
         }
+        self.admit_waiting().await;
     }
     pub async fn handle(
         &mut self,
@@ -425,31 +431,6 @@ impl Registry {
             let _ = request.into_reply().send(self.unknown(session));
         }
     }
-    pub async fn prepared(&mut self, prepared: Prepared) {
-        let Prepared {
-            result,
-            reply,
-            opener,
-        } = prepared;
-        let opened = match result {
-            Ok(opening) => self.claim(opening, opener).await,
-            Err(error) => Err(error),
-        };
-        match opened {
-            Ok((actor, mailbox)) => {
-                let span = tracing::info_span!("session", session = %actor.name);
-                self.tasks.spawn(tracing::Instrument::instrument(
-                    actor.run(mailbox, reply),
-                    span,
-                ));
-            }
-            Err(error) => {
-                let _ = reply.send(Response::Refused {
-                    message: error.to_string(),
-                });
-            }
-        }
-    }
 }
 pub(crate) fn send_actor(
     mailbox: &mpsc::Sender<ActorRequest>,
@@ -501,6 +482,9 @@ mod tests;
 
 #[path = "registry_open.rs"]
 mod opening;
+
+#[path = "registry_waiting.rs"]
+mod waiting;
 
 #[path = "session_recovery.rs"]
 mod recovery;

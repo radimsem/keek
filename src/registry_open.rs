@@ -6,6 +6,7 @@ use crate::sign_ins::{
     words::{VERIFIER_NOTICE, copy_notice, other_repository_notice},
 };
 use crate::window_seat::WindowSeat;
+use std::path::Path;
 /// What the connection that sent an open_session offers the open.
 pub(super) struct Caller {
     pub(super) opener: Option<watch::Receiver<()>>,
@@ -22,18 +23,10 @@ impl Registry {
         caller: Caller,
     ) {
         let Caller { mut opener, events } = caller;
-        let refusal = match self.lifecycle {
-            Lifecycle::ShuttingDown => {
-                Some("keek is ShuttingDown. Start keek again to open an Agent Session.".to_owned())
-            }
-            Lifecycle::Running if self.len() >= self.dependencies.cap => Some(format!(
-                "Agent Session cap {} reached. Close an open Agent Session first.",
-                self.dependencies.cap
-            )),
-            Lifecycle::Running => None,
-        };
-        if let Some(message) = refusal {
-            let _ = reply.send(Response::Refused { message });
+        if matches!(self.lifecycle, Lifecycle::ShuttingDown) {
+            let _ = reply.send(Response::Refused {
+                message: "keek is ShuttingDown. Start keek again to open an Agent Session.".into(),
+            });
             return;
         }
         let host = self.dependencies.host.clone();
@@ -87,7 +80,35 @@ impl Registry {
             Prepared { result, reply, opener }
         });
     }
-    pub(super) async fn claim(
+    pub(super) async fn open_now(
+        &mut self,
+        opening: Opening,
+        opener: Option<watch::Receiver<()>>,
+        reply: oneshot::Sender<Response>,
+    ) {
+        match self.claim(opening, opener).await {
+            Ok((actor, mailbox)) => {
+                let span = tracing::info_span!("session", session = %actor.name);
+                self.tasks.spawn(tracing::Instrument::instrument(
+                    actor.run(mailbox, reply),
+                    span,
+                ));
+            }
+            Err(error) => {
+                let _ = reply.send(Response::Refused {
+                    message: error.to_string(),
+                });
+            }
+        }
+    }
+
+    pub(super) fn worktree_is_open(&self, worktree: &Path) -> bool {
+        self.sessions
+            .values()
+            .any(|entry| entry.worktree == worktree)
+    }
+
+    async fn claim(
         &mut self,
         opening: Opening,
         opener: Option<watch::Receiver<()>>,
@@ -114,15 +135,8 @@ impl Registry {
                 ));
             }
         }
-        if self
-            .sessions
-            .values()
-            .any(|entry| entry.worktree == worktree)
-        {
-            return Err(SessionError::Refused(format!(
-                "An Agent Session is already open for {}. Close it first.",
-                worktree.display()
-            )));
+        if self.worktree_is_open(&worktree) {
+            return Err(already_open(&worktree));
         }
         let arrival = self.places.vacancy().ok_or_else(occupied)?;
         let workspace = self
@@ -360,6 +374,13 @@ impl Registry {
             Inbox::new(receiver, close_receiver),
         ))
     }
+}
+
+pub(super) fn already_open(worktree: &Path) -> SessionError {
+    SessionError::Refused(format!(
+        "An Agent Session is already open for {}. Close it first.",
+        worktree.display()
+    ))
 }
 
 fn occupied() -> SessionError {

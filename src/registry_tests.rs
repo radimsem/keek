@@ -248,6 +248,11 @@ impl Harness {
         Self::with_delegate(cap, None)
     }
     fn with_delegate(cap: usize, delegate: Option<crate::session::delegate::Delegate>) -> Self {
+        let mut harness = Self::with_clock(cap, Arc::new(FixedClock));
+        harness.registry.dependencies.delegate = delegate;
+        harness
+    }
+    fn with_clock(cap: usize, clock: Arc<dyn Clock + Send + Sync>) -> Self {
         let directory = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(directory.path().join("config")).unwrap();
         std::fs::write(
@@ -279,11 +284,11 @@ impl Harness {
                     wayland: Some("fake".into()),
                     signature: Some("fake".into()),
                 },
-                clock: Arc::new(FixedClock),
+                clock,
                 runner: Arc::new(Runner(directory.path().join("videos"))),
                 compositor: compositor.clone(),
                 factory: Arc::new(Factory(calls.clone(), controls.clone())),
-                delegate,
+                delegate: None,
             },
             catalog,
         );
@@ -368,6 +373,8 @@ impl Harness {
 
 #[path = "registry_sign_ins_tests.rs"]
 mod sign_ins_tests;
+#[path = "registry_waiting_tests.rs"]
+mod waiting;
 fn refused(response: Response) -> String {
     let Response::Refused { message } = response else {
         panic!("not a refusal: {response:?}");
@@ -432,24 +439,6 @@ async fn a_symlink_cannot_open_a_second_session_for_the_same_worktree() {
     );
     assert!(message.contains("already open"), "{message}");
     assert_eq!(h.registry.len(), 1);
-    h.finish(name).await;
-}
-
-#[tokio::test]
-async fn the_cap_refuses_another_worktree() {
-    let mut h = Harness::new(1);
-    let name = h.open(h.worktree("one")).await;
-    let worktree = h.worktree("two");
-    let message = refused(
-        h.request(Request::OpenSession {
-            project: "app".into(),
-            worktree,
-            goal: "goal".into(),
-            checks: vec![],
-        })
-        .await,
-    );
-    assert!(message.contains("cap 1"), "{message}");
     h.finish(name).await;
 }
 

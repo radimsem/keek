@@ -64,7 +64,7 @@ fn shown_at_focus() -> WindowSpot {
 }
 
 #[tokio::test]
-async fn four_sessions_fill_the_focus_slot_and_the_rail_and_a_fifth_is_refused() {
+async fn four_sessions_fill_the_focus_slot_and_the_rail() {
     let (mut h, viewer) = rail_harness();
     for name in ["one", "two", "three", "four"] {
         h.open(h.worktree(name)).await;
@@ -78,15 +78,6 @@ async fn four_sessions_fill_the_focus_slot_and_the_rail_and_a_fifth_is_refused()
             (SlotId(3), CardSpot::Rail(rail(2))),
         ]
     );
-    let response = h
-        .request(Request::OpenSession {
-            project: "app".into(),
-            worktree: h.worktree("five"),
-            goal: "goal".into(),
-            checks: vec![],
-        })
-        .await;
-    assert!(refused(response).contains("cap 4"));
 }
 
 #[tokio::test]
