@@ -29,11 +29,7 @@ pub(super) fn chromium_store(path: &Path) -> Connection {
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     let store = Connection::open(path).unwrap();
     store.execute_batch(SCHEMA_V24).unwrap();
-    store
-        .execute_batch(
-            "INSERT INTO meta (key, value) VALUES ('version', '24'), ('last_compatible_version', '24');",
-        )
-        .unwrap();
+    store.execute_batch(chromium::META_V24).unwrap();
     store
 }
 

@@ -1,10 +1,14 @@
 use super::Domain;
 use super::cookie::{Cookie, DomainSummary, SameSite, summarize};
 use super::crypto::{self, CryptoError};
+use super::sqlite::unknown_required_column;
 use chrono::{DateTime, Utc};
 use ring::digest::{SHA256, digest};
-use rusqlite::{Connection, OpenFlags, Row};
+use rusqlite::{Connection, OpenFlags, Row, params};
 use std::collections::BTreeSet;
+use std::fs::DirBuilder;
+use std::io;
+use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 
 /// The `meta` and `cookies` tables and `cookies_unique_index` as Chromium 158 writes them.
@@ -20,6 +24,31 @@ const HOST_HASH_LEN: usize = 32;
 /// Chromium counts microseconds from 1601-01-01.
 const WINDOWS_EPOCH_OFFSET_MICROS: i64 = 11_644_473_600_000_000;
 const STORE: &str = "Cookies";
+const PROFILE: &str = "Default";
+pub(super) const META_V24: &str =
+    "INSERT INTO meta (key, value) VALUES ('version', '24'), ('last_compatible_version', '24');";
+const FILLED: [&str; 20] = [
+    "creation_utc",
+    "host_key",
+    "top_frame_site_key",
+    "name",
+    "value",
+    "encrypted_value",
+    "path",
+    "expires_utc",
+    "is_secure",
+    "is_httponly",
+    "last_access_utc",
+    "has_expires",
+    "is_persistent",
+    "priority",
+    "samesite",
+    "source_scheme",
+    "source_port",
+    "last_update_utc",
+    "source_type",
+    "has_cross_site_ancestor",
+];
 /// Chromium on Windows keeps the store in `Network/`; on Linux it stays in the profile.
 const NETWORK: &str = "Network";
 
@@ -52,6 +81,14 @@ pub enum ChromiumError {
         "A cookie for {host} isn't text after decryption, so the keyring key may be wrong. Open the browser once, and try again."
     )]
     NotText { host: String },
+    #[error(
+        "This Chromium-family cookie store has a column keek doesn't know, {column}, so keek left it unchanged. Update keek and try again."
+    )]
+    UnknownColumn { column: String },
+    #[error(
+        "keek can't create the cookie store folder {path}: {source}. Check the folder's permissions, and try again."
+    )]
+    Create { path: PathBuf, source: io::Error },
 }
 
 /// The profile's cookie store, if it has one.
@@ -85,12 +122,7 @@ pub fn read_cookies(
     keys: &Keys,
 ) -> Result<Vec<Cookie>, ChromiumError> {
     let store = open(db)?;
-    let version: i64 = store
-        .query_row("SELECT value FROM meta WHERE key = 'version'", [], |row| {
-            row.get::<_, String>(0)
-        })?
-        .parse()
-        .unwrap_or(0);
+    let version = store_version(&store)?;
     picked_rows(&store, domains)?
         .into_iter()
         .map(|row| {
@@ -109,6 +141,88 @@ pub fn read_cookies(
             })
         })
         .collect()
+}
+
+/// Writes `cookies` into `<root>/Default/Cookies` with the `--password-store=basic` key, and
+/// returns how many it wrote. Each replaces the stored cookie with its host, name and path.
+pub fn write_cookies(
+    root: &Path,
+    cookies: &[Cookie],
+    now: DateTime<Utc>,
+) -> Result<usize, ChromiumError> {
+    let mut store = open_or_create(&root.join(PROFILE))?;
+    if let Some(column) = unknown_required_column(&store, "cookies", &FILLED)? {
+        return Err(ChromiumError::UnknownColumn { column });
+    }
+    let version = store_version(&store)?;
+    let key = crypto::chromium_key(crypto::PEANUTS);
+    let transaction = store.transaction()?;
+    for cookie in cookies {
+        transaction.execute(
+            "DELETE FROM cookies WHERE host_key = ?1 AND name = ?2 AND path = ?3 \
+             AND top_frame_site_key = ''",
+            params![cookie.host, cookie.name, cookie.path],
+        )?;
+        let mut plain = Vec::new();
+        if version >= HOST_HASH_VERSION {
+            plain.extend_from_slice(digest(&SHA256, cookie.host.as_bytes()).as_ref());
+        }
+        plain.extend_from_slice(cookie.value.as_bytes());
+        let encrypted_value = [b"v10".as_slice(), &crypto::encrypt(&plain, &key)].concat();
+        let (scheme, port) = if cookie.secure { (2, 443) } else { (1, 80) };
+        transaction.execute(
+            "INSERT INTO cookies (creation_utc, host_key, top_frame_site_key, name, value, \
+             encrypted_value, path, expires_utc, is_secure, is_httponly, last_access_utc, \
+             has_expires, is_persistent, priority, samesite, source_scheme, source_port, \
+             last_update_utc, source_type, has_cross_site_ancestor) \
+             VALUES (?1, ?2, '', ?3, '', ?4, ?5, ?6, ?7, ?8, ?9, 1, 1, 1, ?10, ?11, ?12, ?13, 0, 0)",
+            params![
+                to_chromium_time(cookie.created),
+                cookie.host,
+                cookie.name,
+                encrypted_value,
+                cookie.path,
+                to_chromium_time(cookie.kept_until(now)),
+                cookie.secure,
+                cookie.http_only,
+                to_chromium_time(cookie.last_access),
+                stored_same_site(cookie.same_site),
+                scheme,
+                port,
+                to_chromium_time(now),
+            ],
+        )?;
+    }
+    transaction.commit()?;
+    Ok(cookies.len())
+}
+
+fn open_or_create(profile: &Path) -> Result<Connection, ChromiumError> {
+    let db = profile.join(STORE);
+    if db.is_file() {
+        return Ok(Connection::open(db)?);
+    }
+    DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(profile)
+        .map_err(|source| ChromiumError::Create {
+            path: profile.to_owned(),
+            source,
+        })?;
+    let store = Connection::open(db)?;
+    store.execute_batch(SCHEMA_V24)?;
+    store.execute_batch(META_V24)?;
+    Ok(store)
+}
+
+fn store_version(store: &Connection) -> Result<i64, ChromiumError> {
+    Ok(store
+        .query_row("SELECT value FROM meta WHERE key = 'version'", [], |row| {
+            row.get::<_, String>(0)
+        })?
+        .parse()
+        .unwrap_or(0))
 }
 
 struct StoredRow {
@@ -202,6 +316,20 @@ fn plaintext(row: &StoredRow, keys: &Keys, version: i64) -> Result<String, Chrom
 fn chromium_time(micros: i64) -> DateTime<Utc> {
     DateTime::from_timestamp_micros(micros.saturating_sub(WINDOWS_EPOCH_OFFSET_MICROS))
         .unwrap_or_default()
+}
+
+fn to_chromium_time(time: DateTime<Utc>) -> i64 {
+    time.timestamp_micros()
+        .saturating_add(WINDOWS_EPOCH_OFFSET_MICROS)
+}
+
+fn stored_same_site(same_site: SameSite) -> i64 {
+    match same_site {
+        SameSite::Unspecified => -1,
+        SameSite::None => 0,
+        SameSite::Lax => 1,
+        SameSite::Strict => 2,
+    }
 }
 
 fn same_site(stored: i64) -> SameSite {

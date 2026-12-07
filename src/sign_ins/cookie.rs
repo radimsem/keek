@@ -1,5 +1,5 @@
 use super::Domain;
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, TimeDelta, Utc};
 use std::collections::BTreeMap;
 use std::fmt;
 
@@ -14,6 +14,15 @@ pub struct Cookie {
     pub secure: bool,
     pub http_only: bool,
     pub same_site: SameSite,
+}
+
+/// A sign-in cookie without an expiry would end at the sandbox browser's first restart.
+const SESSION_COOKIE_KEPT: TimeDelta = TimeDelta::hours(24);
+
+impl Cookie {
+    pub(super) fn kept_until(&self, now: DateTime<Utc>) -> DateTime<Utc> {
+        self.expires.unwrap_or(now + SESSION_COOKIE_KEPT)
+    }
 }
 
 impl fmt::Debug for Cookie {

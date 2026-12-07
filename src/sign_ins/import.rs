@@ -2,9 +2,15 @@ use super::chromium::{self, ChromiumError, Keys};
 use super::cookie::{Cookie, DomainSummary};
 use super::crypto::{PEANUTS, chromium_key};
 use super::firefox::{self, FirefoxError};
-use super::host::HostProfile;
-use super::{Browser, Domain, Family};
+use super::host::{HostProfile, firefox_install_sections};
+use super::in_use::browser_running;
+use super::store::StoreError;
+use super::words::other_repository_notice;
+use super::{Browser, Claim, Domain, Family, ProjectSignIns, Repository};
 use crate::process::{ProcessError, ProcessRunner};
+use crate::project::PersistPath;
+use crate::session_folder::SessionName;
+use chrono::{DateTime, Utc};
 use std::collections::BTreeSet;
 use std::ffi::OsString;
 use std::fs::{self, DirBuilder};
@@ -44,6 +50,162 @@ pub enum ImportError {
     },
     #[error("keek stopped reading the cookie store before it finished: {0}. Try again.")]
     Interrupted(#[from] tokio::task::JoinError),
+    #[error("Add {path} to persist in the Project Profile to import sign-ins.")]
+    NotKept { path: &'static str },
+    #[error("{}", running_words(.browser, .context, .project))]
+    BrowserRunning {
+        browser: Browser,
+        context: ImportContext,
+        project: String,
+    },
+    #[error(
+        "keek can't tell whether {} is running on this Project's saved sign-ins: {source}. Check the folder's permissions, and try again.",
+        .browser.name()
+    )]
+    RunningCheck { browser: Browser, source: io::Error },
+    #[error(
+        "{}'s cookie store has a column keek doesn't know, {column}, so keek left it unchanged. Update keek and try again.",
+        .browser.name()
+    )]
+    UnknownColumn { browser: Browser, column: String },
+    #[error("{}", other_repository_notice(.project, .repository))]
+    OtherRepository {
+        project: String,
+        repository: Repository,
+    },
+    #[error(transparent)]
+    Store(#[from] StoreError),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ImportContext {
+    Session,
+    Cli,
+}
+
+#[derive(Clone, Debug)]
+pub struct ImportRequest {
+    pub project: SessionName,
+    pub folder: ProjectSignIns,
+    pub persist: Vec<PersistPath>,
+    pub target: Browser,
+    pub source: HostProfile,
+    pub domains: BTreeSet<Domain>,
+    pub repository: Repository,
+    pub context: ImportContext,
+    /// The host `HOME`, where Firefox's install sections are read.
+    pub home: PathBuf,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct Imported {
+    pub cookies: usize,
+    pub domains: BTreeSet<Domain>,
+}
+
+/// Copies the picked cookies from `request.source` into the Project's kept profile of
+/// `request.target`, and records the domains. Refuses, writing nothing, when `persist` doesn't
+/// keep the target's profile, when another repository filled the sign-ins, or when the target
+/// browser runs on them.
+pub async fn import(
+    request: &ImportRequest,
+    runner: &dyn ProcessRunner,
+    runtime_dir: &Path,
+    now: DateTime<Utc>,
+) -> Result<Imported, ImportError> {
+    let target = request.target;
+    let root = target
+        .kept_root(&request.persist)
+        .ok_or(ImportError::NotKept {
+            path: target.suggested_root(),
+        })?;
+    let checked = request.clone();
+    let kept = request.folder.kept(&root);
+    let checked_kept = kept.clone();
+    blocking(move || {
+        if let Some(record) = checked.folder.record()?
+            && record.repository != checked.repository
+        {
+            bound(&checked, Claim::OtherRepository(record.repository))?;
+        }
+        match browser_running(&checked_kept, target) {
+            Ok(false) => Ok(()),
+            Ok(true) => Err(ImportError::BrowserRunning {
+                browser: target,
+                context: checked.context,
+                project: checked.project.to_string(),
+            }),
+            Err(source) => Err(ImportError::RunningCheck {
+                browser: target,
+                source,
+            }),
+        }
+    })
+    .await?;
+
+    let cookies = read_picked(&request.source, &request.domains, runner, runtime_dir).await?;
+    let request = request.clone();
+    blocking(move || {
+        let folder = &request.folder;
+        bound(
+            &request,
+            folder.prepare(&request.repository, &request.persist, now)?,
+        )?;
+        let written = match target.family() {
+            Family::Chromium => {
+                chromium::write_cookies(&kept, &cookies, now).map_err(|error| match error {
+                    ChromiumError::UnknownColumn { column } => ImportError::UnknownColumn {
+                        browser: target,
+                        column,
+                    },
+                    error => ImportError::Chromium(error),
+                })?
+            }
+            Family::Firefox => {
+                let sections = firefox_install_sections(&request.home);
+                firefox::write_cookies(&kept, &sections, &cookies, now).map_err(
+                    |error| match error {
+                        FirefoxError::UnknownColumn { column } => ImportError::UnknownColumn {
+                            browser: target,
+                            column,
+                        },
+                        error => ImportError::Firefox(error),
+                    },
+                )?
+            }
+        };
+        bound(
+            &request,
+            folder.add_domains(&request.domains, &request.repository, now)?,
+        )?;
+        Ok(Imported {
+            cookies: written,
+            domains: request.domains,
+        })
+    })
+    .await
+}
+
+fn bound(request: &ImportRequest, claim: Claim) -> Result<(), ImportError> {
+    match claim {
+        Claim::Bound => Ok(()),
+        Claim::OtherRepository(repository) => Err(ImportError::OtherRepository {
+            project: request.project.to_string(),
+            repository,
+        }),
+    }
+}
+
+fn running_words(browser: &Browser, context: &ImportContext, project: &str) -> String {
+    let browser = browser.name();
+    match context {
+        ImportContext::Session => {
+            format!("Close {browser} in this session to import. Take control to close it.")
+        }
+        ImportContext::Cli => {
+            format!("Close {browser} in the running session of {project} to import.")
+        }
+    }
 }
 
 pub async fn list_domains(

@@ -136,11 +136,15 @@ impl ProjectSignIns {
         domains: &BTreeSet<Domain>,
         repository: &Repository,
         now: DateTime<Utc>,
-    ) -> Result<(), StoreError> {
+    ) -> Result<Claim, StoreError> {
         let mut record = self.record_for_use(repository, now)?;
+        if &record.repository != repository {
+            return Ok(Claim::OtherRepository(record.repository));
+        }
         record.domains.extend(domains.iter().cloned());
         create_private_dir(&self.path)?;
-        self.write_record(&record)
+        self.write_record(&record)?;
+        Ok(Claim::Bound)
     }
 
     pub fn forget(&self) -> Result<bool, StoreError> {

@@ -157,3 +157,26 @@ fn forget_deletes_the_project_folder_and_reports_a_missing_one() {
     assert!(!folder.path().exists());
     assert!(!folder.forget().unwrap());
 }
+
+#[test]
+fn domains_from_another_repository_are_not_added() {
+    let root = tempfile::tempdir().unwrap();
+    let folder = ProjectSignIns::new(root.path(), &"claude-desktop".parse().unwrap());
+    let first = repo("https://example.test/app.git");
+    folder
+        .prepare(&first, &paths(&[".config/chromium"]), at(0))
+        .unwrap();
+
+    let claim = folder
+        .add_domains(
+            &BTreeSet::from([Domain::from_host("claude.ai")]),
+            &repo("https://example.test/fork.git"),
+            at(1),
+        )
+        .unwrap();
+
+    assert_eq!(claim, Claim::OtherRepository(first));
+    let record = folder.record().unwrap().unwrap();
+    assert!(record.domains.is_empty());
+    assert_eq!(record.last_used, at(0));
+}

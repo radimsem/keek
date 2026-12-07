@@ -1,4 +1,4 @@
-use aes::cipher::{BlockDecryptMut, KeyIvInit, block_padding::Pkcs7};
+use aes::cipher::{BlockDecryptMut, BlockEncryptMut, KeyIvInit, block_padding::Pkcs7};
 use std::num::NonZeroU32;
 
 /// The password Chromium on Linux uses for `v10` values when it keeps no key in a keyring.
@@ -30,20 +30,19 @@ pub fn decrypt(ciphertext: &[u8], key: &[u8; 16]) -> Result<Vec<u8>, CryptoError
         .map_err(|_| CryptoError::WrongKey)
 }
 
+pub fn encrypt(plain: &[u8], key: &[u8; 16]) -> Vec<u8> {
+    cbc::Encryptor::<aes::Aes128>::new(key.into(), &IV.into())
+        .encrypt_padded_vec_mut::<Pkcs7>(plain)
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{PEANUTS, chromium_key, decrypt};
-    use aes::cipher::{BlockEncryptMut, KeyIvInit, block_padding::Pkcs7};
-
-    fn test_encrypt(plain: &[u8], key: &[u8; 16]) -> Vec<u8> {
-        cbc::Encryptor::<aes::Aes128>::new(key.into(), &[0x20; 16].into())
-            .encrypt_padded_vec_mut::<Pkcs7>(plain)
-    }
+    use super::{PEANUTS, chromium_key, decrypt, encrypt};
 
     #[test]
     fn a_v10_cookie_decrypts_with_the_peanuts_key() {
         let key = chromium_key(PEANUTS);
-        let ciphertext = test_encrypt(b"made-up-value", &key);
+        let ciphertext = encrypt(b"made-up-value", &key);
         assert_eq!(decrypt(&ciphertext, &key).unwrap(), b"made-up-value");
         assert!(decrypt(&ciphertext, &chromium_key(b"other")).is_err());
     }

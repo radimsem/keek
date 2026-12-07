@@ -4,16 +4,24 @@ pub mod chromium;
 pub mod cookie;
 pub mod crypto;
 pub mod firefox;
+mod firefox_profile;
 pub mod host;
 pub mod import;
+pub mod in_use;
+mod ini;
 pub mod repository;
+mod sqlite;
 pub mod store;
 pub mod words;
 
 #[cfg(test)]
 mod host_tests;
 #[cfg(test)]
+mod import_tests;
+#[cfg(test)]
 mod stores_tests;
+#[cfg(test)]
+mod write_tests;
 
 pub use binding::{SessionOutcome, SessionSignIns, SignInsRole, for_session};
 pub use browser::{Browser, Family, session_browser};

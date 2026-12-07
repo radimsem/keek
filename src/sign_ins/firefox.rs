@@ -1,9 +1,12 @@
 use super::Domain;
 use super::cookie::{Cookie, DomainSummary, SameSite, summarize};
+use super::firefox_profile::profile_for_writing;
+use super::sqlite::unknown_required_column;
 use chrono::{DateTime, Utc};
-use rusqlite::{Connection, OpenFlags, Row};
+use rusqlite::{Connection, OpenFlags, Row, params};
 use std::collections::BTreeSet;
-use std::path::Path;
+use std::io;
+use std::path::{Path, PathBuf};
 
 /// `moz_cookies` as Firefox 161 writes it.
 pub const SCHEMA_V17: &str = "\
@@ -12,6 +15,23 @@ PRAGMA user_version = 17;
 ";
 
 pub const STORE: &str = "cookies.sqlite";
+const FILLED: [&str; 15] = [
+    "originAttributes",
+    "name",
+    "value",
+    "host",
+    "path",
+    "expiry",
+    "lastAccessed",
+    "creationTime",
+    "isSecure",
+    "isHttpOnly",
+    "inBrowserElement",
+    "sameSite",
+    "schemeMap",
+    "isPartitionedAttributeSet",
+    "updateTime",
+];
 
 #[derive(Debug, thiserror::Error)]
 pub enum FirefoxError {
@@ -19,6 +39,14 @@ pub enum FirefoxError {
         "keek can't read this Firefox cookie store: {0}. Open Firefox once so it rewrites the store, and try again."
     )]
     Store(#[from] rusqlite::Error),
+    #[error(
+        "This Firefox cookie store has a column keek doesn't know, {column}, so keek left it unchanged. Update keek and try again."
+    )]
+    UnknownColumn { column: String },
+    #[error(
+        "keek can't prepare the Firefox profile in {path}: {source}. Check the folder's permissions, and try again."
+    )]
+    Profile { path: PathBuf, source: io::Error },
 }
 
 pub fn domains(db: &Path) -> Result<Vec<DomainSummary>, FirefoxError> {
@@ -55,6 +83,60 @@ pub fn read_cookies(db: &Path, domains: &BTreeSet<Domain>) -> Result<Vec<Cookie>
     Ok(cookies)
 }
 
+/// Writes `cookies` into the profile Firefox opens from `root`, making one when there is none,
+/// and returns how many it wrote. Each replaces the stored cookie with its host, name and path.
+pub fn write_cookies(
+    root: &Path,
+    install_sections: &[String],
+    cookies: &[Cookie],
+    now: DateTime<Utc>,
+) -> Result<usize, FirefoxError> {
+    let profile =
+        profile_for_writing(root, install_sections).map_err(|source| FirefoxError::Profile {
+            path: root.to_owned(),
+            source,
+        })?;
+    let db = profile.join(STORE);
+    let created = !db.is_file();
+    let mut store = Connection::open(db)?;
+    if created {
+        store.execute_batch(SCHEMA_V17)?;
+    }
+    if let Some(column) = unknown_required_column(&store, "moz_cookies", &FILLED)? {
+        return Err(FirefoxError::UnknownColumn { column });
+    }
+    let transaction = store.transaction()?;
+    for cookie in cookies {
+        transaction.execute(
+            "DELETE FROM moz_cookies WHERE host = ?1 AND name = ?2 AND path = ?3 \
+             AND originAttributes = ''",
+            params![cookie.host, cookie.name, cookie.path],
+        )?;
+        transaction.execute(
+            "INSERT INTO moz_cookies (originAttributes, name, value, host, path, expiry, \
+             lastAccessed, creationTime, isSecure, isHttpOnly, inBrowserElement, sameSite, \
+             schemeMap, isPartitionedAttributeSet, updateTime) \
+             VALUES ('', ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 0, ?10, ?11, 0, ?12)",
+            params![
+                cookie.name,
+                cookie.value,
+                cookie.host,
+                cookie.path,
+                cookie.kept_until(now).timestamp_millis(),
+                cookie.last_access.timestamp_micros(),
+                cookie.created.timestamp_micros(),
+                cookie.secure,
+                cookie.http_only,
+                stored_same_site(cookie.same_site),
+                if cookie.secure { 2 } else { 1 },
+                now.timestamp_micros(),
+            ],
+        )?;
+    }
+    transaction.commit()?;
+    Ok(cookies.len())
+}
+
 fn open(db: &Path) -> Result<Connection, FirefoxError> {
     Ok(Connection::open_with_flags(
         db,
@@ -83,6 +165,15 @@ fn micros(stored: Option<i64>) -> DateTime<Utc> {
     stored
         .and_then(DateTime::from_timestamp_micros)
         .unwrap_or_default()
+}
+
+fn stored_same_site(same_site: SameSite) -> i64 {
+    match same_site {
+        SameSite::None => 0,
+        SameSite::Lax => 1,
+        SameSite::Strict => 2,
+        SameSite::Unspecified => 256,
+    }
 }
 
 fn same_site(stored: i64) -> SameSite {

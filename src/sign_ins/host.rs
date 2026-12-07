@@ -1,3 +1,4 @@
+use super::ini::{self, Ini, PROFILES_INI};
 use super::{Browser, chromium, firefox};
 use crate::default_browser::{MIMEAPPS, https_defaults};
 use std::fs;
@@ -11,8 +12,6 @@ const BROWSERS: [Browser; 5] = [
     Browser::Firefox,
 ];
 const LOCAL_STATE: &str = "Local State";
-const PROFILES_INI: &str = "profiles.ini";
-const INSTALL_SECTION: &str = "Install";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HostProfile {
@@ -46,9 +45,9 @@ pub fn host_profiles(home: &Path) -> Vec<HostProfile> {
 
 pub fn firefox_install_sections(home: &Path) -> Vec<String> {
     let mut sections = Vec::new();
-    for ini in firefox_inis(home) {
-        for (section, _) in ini {
-            if section.starts_with(INSTALL_SECTION) && !sections.contains(&section) {
+    for file in firefox_inis(home) {
+        for (section, _) in file {
+            if section.starts_with(ini::INSTALL_SECTION) && !sections.contains(&section) {
                 sections.push(section);
             }
         }
@@ -105,11 +104,12 @@ fn firefox_profiles(home: &Path) -> Vec<(String, PathBuf)> {
         let Ok(text) = fs::read_to_string(root.join(PROFILES_INI)) else {
             continue;
         };
-        for (_, keys) in parse_ini(&text) {
-            let (Some(name), Some(path)) = (value(&keys, "Name"), value(&keys, "Path")) else {
+        for (_, keys) in ini::parse(&text) {
+            let (Some(name), Some(path)) = (ini::value(&keys, "Name"), ini::value(&keys, "Path"))
+            else {
                 continue;
             };
-            let folder = match value(&keys, "IsRelative") {
+            let folder = match ini::value(&keys, "IsRelative") {
                 Some("0") => PathBuf::from(path),
                 _ => root.join(path),
             };
@@ -121,35 +121,10 @@ fn firefox_profiles(home: &Path) -> Vec<(String, PathBuf)> {
     profiles
 }
 
-type Ini = Vec<(String, Vec<(String, String)>)>;
-
 fn firefox_inis(home: &Path) -> impl Iterator<Item = Ini> {
     Browser::Firefox
         .config_roots()
         .iter()
         .filter_map(move |root| fs::read_to_string(home.join(root).join(PROFILES_INI)).ok())
-        .map(|text| parse_ini(&text))
-}
-
-fn parse_ini(text: &str) -> Ini {
-    let mut sections: Ini = Vec::new();
-    for line in text.lines().map(str::trim) {
-        if let Some(section) = line
-            .strip_prefix('[')
-            .and_then(|line| line.strip_suffix(']'))
-        {
-            sections.push((section.to_owned(), Vec::new()));
-        } else if let (Some((key, value)), Some((_, keys))) =
-            (line.split_once('='), sections.last_mut())
-        {
-            keys.push((key.trim().to_owned(), value.trim().to_owned()));
-        }
-    }
-    sections
-}
-
-fn value<'a>(keys: &'a [(String, String)], key: &str) -> Option<&'a str> {
-    keys.iter()
-        .find(|(name, _)| name == key)
-        .map(|(_, value)| value.as_str())
+        .map(|text| ini::parse(&text))
 }
