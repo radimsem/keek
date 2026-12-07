@@ -27,6 +27,7 @@ fn info(slot: usize, spot: CardSpot) -> SessionInfo {
         placement: focus_geometry(),
         monitor: "DP-1".into(),
         spot,
+        import: None,
     }
 }
 

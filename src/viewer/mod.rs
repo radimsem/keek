@@ -16,6 +16,8 @@ mod rail_card;
 mod rail_panels;
 mod rail_style;
 pub mod rail_view;
+mod sign_in_picker;
+pub mod sign_in_picker_view;
 mod style;
 pub mod theme;
 mod ui;
@@ -45,6 +47,7 @@ pub struct SessionInfo {
     pub placement: crate::slots::CardGeometry,
     pub monitor: String,
     pub spot: CardSpot,
+    pub import: Option<crate::sign_ins::availability::ImportEntry>,
 }
 pub type ViewerFuture<'a> = std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + 'a>>;
 pub trait Viewer: Send + Sync {

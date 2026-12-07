@@ -7,6 +7,7 @@ use super::{
     rail_card::RailCard,
     rail_panels,
     rail_view::{self, NoteSpot, RailCardView, ShowKeys},
+    sign_in_picker,
 };
 use crate::{
     ipc::{SessionSnapshot, SessionState},
@@ -340,6 +341,7 @@ struct State {
     notes: HashMap<String, (NoteSpot, gtk::Window)>,
     commands: Option<mpsc::Sender<ViewerCommand>>,
     show_keys: ShowKeys,
+    handle: tokio::runtime::Handle,
 }
 impl State {
     fn activate(&self, card: &Card, action: FooterButton) {
@@ -352,6 +354,9 @@ impl State {
             FooterButton::Dismiss => ViewerCommand::Dismiss(name.clone()),
             FooterButton::OpenVideo => return Self::open_evidence(card, Evidence::Video),
             FooterButton::OpenFolder => return Self::open_evidence(card, Evidence::Folder),
+            FooterButton::ImportSignIn => {
+                return sign_in_picker::open_for(&card.info, &self.handle);
+            }
         };
         if let Some(commands) = &self.commands
             && let Err(error) = commands.try_send(command)

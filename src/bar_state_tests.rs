@@ -38,6 +38,7 @@ fn info(slot: usize) -> SessionInfo {
             width: 560,
             height: 384,
         }),
+        import: None,
     }
 }
 

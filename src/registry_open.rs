@@ -1,6 +1,8 @@
 use super::*;
 use crate::sign_ins::{
-    SessionOutcome, for_session, repository_of,
+    SessionOutcome,
+    availability::session_entry,
+    for_session, repository_of, session_browser,
     words::{VERIFIER_NOTICE, copy_notice, other_repository_notice},
 };
 use crate::window_seat::WindowSeat;
@@ -141,7 +143,7 @@ impl Registry {
         );
         let opened_at = self.dependencies.clock.now();
         let started = self.dependencies.clock.local_time();
-        let sign_ins = if let Some(repository) = repository {
+        let (sign_ins, import) = if let Some(repository) = repository {
             let writer_running = self.sessions.values().any(|entry| {
                 entry.project == project && entry.sign_ins == Some(SignInsRole::Writer)
             });
@@ -151,15 +153,19 @@ impl Registry {
             let root = self.dependencies.sign_ins.clone();
             let persist = profile.persist_paths();
             let now = started.with_timezone(&chrono::Utc);
-            let outcome = tokio::task::spawn_blocking(move || {
-                for_session(
+            let (outcome, import) = tokio::task::spawn_blocking(move || {
+                let outcome = for_session(
                     &root,
                     &project_name,
                     &persist,
                     &repository,
                     writer_running,
                     now,
-                )
+                )?;
+                let browser = std::env::var_os("HOME")
+                    .and_then(|home| session_browser(std::path::Path::new(&home)));
+                let import = session_entry(Some(&outcome), &project_name, &persist, browser);
+                Ok::<_, crate::sign_ins::store::StoreError>((outcome, import))
             })
             .await
             .map_err(|error| {
@@ -175,15 +181,15 @@ impl Registry {
                         SignInsRole::Writer => {}
                         SignInsRole::Copy => warnings.push(copy_notice(&project)),
                     }
-                    Some(sign_ins)
+                    (Some(sign_ins), import)
                 }
                 SessionOutcome::OtherRepository(repository) => {
                     warnings.push(other_repository_notice(&project, &repository));
-                    None
+                    (None, import)
                 }
             }
         } else {
-            None
+            (None, None)
         };
         let time = started.format("%H-%M-%S").to_string();
         let naming_project = project.clone();
@@ -286,6 +292,7 @@ impl Registry {
                     placement: placement.geometry,
                     monitor: placement.monitor.clone(),
                     spot,
+                    import,
                 },
                 event_receiver.clone(),
             )
