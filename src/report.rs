@@ -36,6 +36,8 @@ pub struct ProfileSummary {
     pub test_files: Vec<String>,
     #[serde(default)]
     pub test_files_more: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub saved_sign_ins: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -63,7 +65,13 @@ impl ProfileSummary {
             env: profile.env.keys().cloned().collect(),
             test_files: vec![],
             test_files_more: 0,
+            saved_sign_ins: None,
         }
+    }
+
+    pub fn with_saved_sign_ins(mut self, subject: Option<String>) -> Self {
+        self.saved_sign_ins = subject;
+        self
     }
 
     pub fn with_test_files(mut self, list: &crate::test_files::TestFileList) -> Self {
@@ -255,6 +263,12 @@ pub fn render(input: &ReportInputs<'_>) -> String {
         text.push_str(&format!("\n## Action Log\n\n{}\n", one_line(error)));
     }
     text.push_str("\nTimes come from the Session Timeline, not from actions/.\n");
+    if let Some(subject) = &input.profile.saved_sign_ins {
+        text.push_str(&format!(
+            "\n{}\n",
+            crate::sign_ins::words::evidence_line(&one_line(subject))
+        ));
+    }
     text
 }
 fn delegated_counts(events: &[crate::timeline::TimelineEvent]) -> (usize, usize) {
@@ -394,6 +408,61 @@ mod tests {
                 .contains("\n## Delegated Steps\n\n- Delegated: 3\n- Acted: 2\n- Handed back: 1\n"),
             "{rendered}"
         );
+    }
+
+    #[test]
+    fn a_report_from_a_session_with_saved_sign_ins_ends_with_the_warning() {
+        let rendered = render(&ReportInputs {
+            session: "s",
+            goal: "g",
+            revision: &Revision {
+                branch: None,
+                commit: "abc".into(),
+                dirty: false,
+            },
+            summary: "",
+            timeline_events: &[],
+            checks: &[],
+            end: &SessionEnd::Verdict(crate::checklist::Verdict::Pass),
+            time_map: &IdentityTimeMap,
+            actions_error: None,
+            video_error: None,
+            profile: &ProfileSummary::default()
+                .with_saved_sign_ins(Some("claude.ai and anthropic.com".into())),
+        });
+        assert!(
+            rendered.trim_end().ends_with("Ran with saved sign-ins for claude.ai and anthropic.com. The video may show your account and its conversations, so watch it before you attach it to a pull request."),
+            "{rendered}"
+        );
+    }
+
+    #[test]
+    fn a_report_without_saved_sign_ins_has_no_warning() {
+        let rendered = render(&ReportInputs {
+            session: "s",
+            goal: "g",
+            revision: &Revision {
+                branch: None,
+                commit: "abc".into(),
+                dirty: false,
+            },
+            summary: "",
+            timeline_events: &[],
+            checks: &[],
+            end: &SessionEnd::Verdict(crate::checklist::Verdict::Pass),
+            time_map: &IdentityTimeMap,
+            actions_error: None,
+            video_error: None,
+            profile: &ProfileSummary::default(),
+        });
+        assert!(!rendered.contains("saved sign-ins"), "{rendered}");
+    }
+
+    #[test]
+    fn a_journal_profile_without_saved_sign_ins_still_reads() {
+        let summary: ProfileSummary =
+            serde_json::from_str(r#"{"install":"","start":"x","toolchains":[],"env":[]}"#).unwrap();
+        assert_eq!(summary.saved_sign_ins, None);
     }
 
     #[test]

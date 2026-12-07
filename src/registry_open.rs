@@ -1,5 +1,8 @@
 use super::*;
-use crate::sign_ins::{SessionOutcome, for_session, repository_of, words::other_repository_notice};
+use crate::sign_ins::{
+    SessionOutcome, for_session, repository_of,
+    words::{VERIFIER_NOTICE, copy_notice, other_repository_notice},
+};
 use crate::window_seat::WindowSeat;
 /// What the connection that sent an open_session offers the open.
 pub(super) struct Caller {
@@ -166,7 +169,14 @@ impl Registry {
             })?
             .map_err(|error| SessionError::Refused(error.to_string()))?;
             match outcome {
-                SessionOutcome::Bound(sign_ins) => Some(sign_ins),
+                SessionOutcome::Bound(sign_ins) => {
+                    warnings.push(VERIFIER_NOTICE.to_owned());
+                    match sign_ins.role {
+                        SignInsRole::Writer => {}
+                        SignInsRole::Copy => warnings.push(copy_notice(&project)),
+                    }
+                    Some(sign_ins)
+                }
                 SessionOutcome::OtherRepository(repository) => {
                     warnings.push(other_repository_notice(&project, &repository));
                     None

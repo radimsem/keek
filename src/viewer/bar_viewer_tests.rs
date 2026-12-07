@@ -69,6 +69,7 @@ fn ended() -> SessionSnapshot {
             actions: 0,
             frame: None,
             elapsed: Millis(60_000),
+            saved_sign_ins: None,
         })),
         ..working()
     }

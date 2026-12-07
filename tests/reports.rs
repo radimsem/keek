@@ -253,6 +253,7 @@ fn the_report_lists_the_profile_commands_toolchain_versions_and_env_names_withou
         env: vec!["APP_ENV".into(), "FEATURE_FLAGS".into()],
         test_files: vec![],
         test_files_more: 0,
+        saved_sign_ins: None,
     };
     let rendered = report::render(&ReportInputs {
         session: "s",

@@ -257,7 +257,7 @@ pub fn for_session(
                 SessionEnd::Verdict(Verdict::PartlyVerified) => StateLabel::PartlyVerified,
                 SessionEnd::Incomplete(_) => StateLabel::Incomplete,
             };
-            let detail = match &ended.end {
+            let mut detail = match &ended.end {
                 SessionEnd::Verdict(Verdict::Pass) => match &ended.verification {
                     Some(_) => format!(
                         "{} video · {} action{}",
@@ -317,6 +317,12 @@ pub fn for_session(
                     detail
                 }
             };
+            if ended.saved_sign_ins.is_some() {
+                if !detail.is_empty() {
+                    detail.push_str(" · ");
+                }
+                detail.push_str("saved sign-ins");
+            }
             (label, detail, "Ran")
         }
         SessionState::Opening => (

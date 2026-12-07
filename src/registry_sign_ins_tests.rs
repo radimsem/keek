@@ -1,5 +1,8 @@
 use super::{Harness, Request, Response};
-use crate::sign_ins::{Repository, SignInsRole, words::other_repository_notice};
+use crate::sign_ins::{
+    Repository, SignInsRole,
+    words::{VERIFIER_NOTICE, copy_notice, evidence_line, other_repository_notice},
+};
 
 fn with_persist() -> Harness {
     let harness = Harness::new(2);
@@ -100,4 +103,70 @@ async fn a_session_from_another_repository_opens_signed_out_and_says_why() {
         [Some(SignInsRole::Writer), None]
     );
     harness.finish(session).await;
+}
+
+async fn open_warnings(
+    harness: &mut Harness,
+    worktree: &str,
+) -> (crate::session_folder::SessionName, Vec<String>) {
+    let worktree = harness.worktree(worktree);
+    let response = harness
+        .request(Request::OpenSession {
+            project: "app".into(),
+            worktree,
+            goal: "goal".into(),
+            checks: vec!["check".into()],
+        })
+        .await;
+    let Response::Opened {
+        session, warnings, ..
+    } = response
+    else {
+        panic!("open failed: {response:?}");
+    };
+    (session, warnings)
+}
+
+#[tokio::test]
+async fn a_bound_session_warns_its_verifier_about_the_real_account() {
+    let mut harness = with_persist();
+    let (writer, warnings) = open_warnings(&mut harness, "a").await;
+    assert!(warnings.contains(&VERIFIER_NOTICE.to_owned()));
+    assert!(!warnings.contains(&copy_notice("app")));
+    harness.finish(writer).await;
+}
+
+#[tokio::test]
+async fn a_copy_session_is_told_its_sign_in_changes_are_not_kept() {
+    let mut harness = with_persist();
+    let (writer, _) = open_warnings(&mut harness, "a").await;
+    let (copy, warnings) = open_warnings(&mut harness, "another-worktree/a").await;
+    assert!(warnings.contains(&VERIFIER_NOTICE.to_owned()));
+    assert!(warnings.contains(&copy_notice("app")));
+    harness.finish(copy).await;
+    harness.finish(writer).await;
+}
+
+#[tokio::test]
+async fn a_session_without_persist_gets_no_sign_ins_notice() {
+    let mut harness = Harness::new(1);
+    let (session, warnings) = open_warnings(&mut harness, "a").await;
+    assert!(!warnings.contains(&VERIFIER_NOTICE.to_owned()));
+    harness.finish(session).await;
+}
+
+#[tokio::test]
+async fn the_closed_session_files_a_report_that_names_the_kept_paths() {
+    let mut harness = with_persist();
+    let (session, _) = open_warnings(&mut harness, "a").await;
+    let Response::Closed(value) = harness.finish(session).await else {
+        panic!("the session did not close");
+    };
+    let report = std::fs::read_to_string(value["evidence"]["report"].as_str().unwrap()).unwrap();
+    assert!(
+        report
+            .trim_end()
+            .ends_with(&evidence_line(".config/chromium")),
+        "{report}"
+    );
 }

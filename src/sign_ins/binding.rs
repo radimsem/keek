@@ -1,4 +1,4 @@
-use super::{Browser, Claim, ProjectSignIns, Repository, store::StoreError};
+use super::{Browser, Claim, ProjectSignIns, Repository, store::StoreError, words::list};
 use crate::project::PersistPath;
 use crate::session_folder::SessionName;
 use chrono::{DateTime, Utc};
@@ -18,6 +18,27 @@ pub struct SessionSignIns {
     pub persist: Vec<PersistPath>,
     pub role: SignInsRole,
     pub repository: Repository,
+}
+
+impl SessionSignIns {
+    /// The imported domains, sorted, or the kept paths when none were imported.
+    pub fn subject(&self) -> Result<String, StoreError> {
+        let domains = self.folder.record()?.map(|record| record.domains);
+        Ok(match domains.filter(|domains| !domains.is_empty()) {
+            Some(domains) => list(&domains.iter().map(ToString::to_string).collect::<Vec<_>>()),
+            None => self.paths_subject(),
+        })
+    }
+
+    pub fn paths_subject(&self) -> String {
+        list(
+            &self
+                .persist
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>(),
+        )
+    }
 }
 
 pub enum SessionOutcome {

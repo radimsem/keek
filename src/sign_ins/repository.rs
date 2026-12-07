@@ -23,7 +23,7 @@ impl fmt::Display for Repository {
 #[derive(Debug, thiserror::Error)]
 pub enum RepositoryError {
     #[error(
-        "Git could not identify the repository of {worktree}, which saved sign-ins need to know whose they are. Open the session from a git worktree, or remove `persist` from the Project Profile."
+        "Git could not identify the repository of {worktree}, so keek can't keep saved sign-ins for it. Open the session from a git worktree, or remove `persist` from the Project Profile."
     )]
     Unreadable {
         worktree: PathBuf,

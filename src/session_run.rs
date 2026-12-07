@@ -73,7 +73,8 @@ impl Actor {
         if let Some(journal) = &self.journal {
             let profile = crate::report::ProfileSummary::new(&self.profile, &self.toolchains)
                 .with_test_files(&self.test_files.list)
-                .masked(&self.credentials);
+                .masked(&self.credentials)
+                .with_saved_sign_ins(self.sign_ins_subject().await);
             journal.data.lock().await.profile = profile;
             if let Err(error) = journal.save().await {
                 tracing::warn!(%error, "could not record the toolchain versions in the journal");

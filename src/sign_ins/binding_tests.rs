@@ -1,7 +1,7 @@
 use super::{SessionOutcome, SessionSignIns, SignInsRole, for_session, sandbox_args};
 use crate::project::PersistPath;
 use crate::session_folder::SessionName;
-use crate::sign_ins::{Browser, ProjectSignIns, Repository};
+use crate::sign_ins::{Browser, Domain, ProjectSignIns, Repository};
 use chrono::{TimeZone, Utc};
 use std::path::Path;
 
@@ -100,6 +100,38 @@ fn a_second_running_session_gets_a_copy_and_another_repository_gets_nothing() {
     ));
     assert!(
         matches!(open(&fork, true), SessionOutcome::OtherRepository(first) if first == repository)
+    );
+}
+
+#[test]
+fn the_subject_names_imported_domains_else_the_kept_paths() {
+    let dir = tempfile::tempdir().unwrap();
+    let project: SessionName = "app".parse().unwrap();
+    let repository = Repository::new("https://example.test/a.git".into());
+    let now = Utc.with_ymd_and_hms(2026, 12, 7, 12, 0, 0).unwrap();
+    let persist = [".config/chromium", ".config/Claude"]
+        .map(|path| PersistPath::parse(path).unwrap())
+        .to_vec();
+    let SessionOutcome::Bound(sign_ins) =
+        for_session(dir.path(), &project, &persist, &repository, false, now).unwrap()
+    else {
+        panic!("the first session did not bind");
+    };
+    assert_eq!(
+        sign_ins.subject().unwrap(),
+        ".config/chromium and .config/Claude"
+    );
+    let domains = ["google.com", "claude.ai", ".anthropic.com"]
+        .map(Domain::from_host)
+        .into_iter()
+        .collect();
+    sign_ins
+        .folder
+        .add_domains(&domains, &repository, now)
+        .unwrap();
+    assert_eq!(
+        sign_ins.subject().unwrap(),
+        "anthropic.com, claude.ai, and google.com"
     );
 }
 

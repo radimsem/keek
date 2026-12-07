@@ -374,6 +374,19 @@ mod ended_tests {
         check_footer(&s, StateLabel::Pass, "0:38 video · 1 action");
     }
     #[test]
+    fn the_verdict_detail_ends_with_saved_sign_ins() {
+        let mut s =
+            super::super::super::verdict_view::tests::ended(SessionEnd::Verdict(Verdict::Pass));
+        if let SessionState::Ended(end) = &mut s.state {
+            end.saved_sign_ins = Some("claude.ai".into());
+        }
+        check_footer(
+            &s,
+            StateLabel::Pass,
+            "0:38 video · 14 actions · saved sign-ins",
+        );
+    }
+    #[test]
     fn needs_fixes_footer_shows_failed_and_skipped_checks() {
         let mut s = super::super::super::verdict_view::tests::ended(SessionEnd::Verdict(
             Verdict::NeedsFixes,
