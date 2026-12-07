@@ -36,6 +36,31 @@ pub(super) fn open_for(info: &SessionInfo, handle: &Handle) {
     }
 }
 
+/// Runs the picker outside the daemon, for `keek sign-ins import`, until its window closes.
+pub fn run_standalone(target: ImportTarget) -> Result<(), glib::BoolError> {
+    gtk::init()?;
+    super::style::install_style();
+    let runtime = tokio::runtime::Runtime::new()
+        .map_err(|error| glib::bool_error!("keek could not start its task runtime: {error}"))?;
+    let project = target.project.to_string();
+    open(target, None, runtime.handle().clone());
+    let Some(window) = OPEN.with_borrow(|open| open.get(&project).and_then(glib::WeakRef::upgrade))
+    else {
+        return Err(glib::bool_error!(
+            "keek could not find its runtime folder, so it opened no picker. Set XDG_RUNTIME_DIR, normally /run/user/<uid>, and try again."
+        ));
+    };
+    let main_loop = glib::MainLoop::new(None, false);
+    let quit = main_loop.clone();
+    window.connect_close_request(move |_| {
+        quit.quit();
+        glib::Propagation::Proceed
+    });
+    drop(window);
+    main_loop.run();
+    Ok(())
+}
+
 /// Opens the picker for `target`. Call on the GTK main thread.
 pub fn open(target: ImportTarget, colour: Option<SessionColour>, handle: Handle) {
     let project = target.project.to_string();

@@ -2,6 +2,7 @@ pub mod availability;
 pub mod binding;
 pub mod browser;
 pub mod chromium;
+pub mod cli;
 pub mod cookie;
 pub mod crypto;
 pub mod firefox;

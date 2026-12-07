@@ -38,6 +38,19 @@ enum Command {
     },
     /// Run the per-user daemon that `keek mcp` starts.
     Daemon,
+    /// Keep or remove a Project's saved sign-ins.
+    SignIns {
+        #[command(subcommand)]
+        command: SignInsCommand,
+    },
+}
+
+#[derive(Subcommand)]
+enum SignInsCommand {
+    /// Import cookies for chosen domains from a host browser into the Project's saved sign-ins.
+    Import { project: String },
+    /// Delete the Project's saved sign-ins now.
+    Forget { project: String },
 }
 
 fn main() -> Result<std::process::ExitCode> {
@@ -67,6 +80,7 @@ fn main() -> Result<std::process::ExitCode> {
                 .block_on(keek::mcp::serve())
                 .map(|()| std::process::ExitCode::SUCCESS)
         }
+        Command::SignIns { command } => sign_ins(command),
         Command::Daemon => {
             let paths = daemon_logging()?;
             let runtime = tokio::runtime::Runtime::new()?;
@@ -102,6 +116,34 @@ fn main() -> Result<std::process::ExitCode> {
             Ok(std::process::ExitCode::SUCCESS)
         }
     }
+}
+
+fn sign_ins(command: SignInsCommand) -> Result<std::process::ExitCode> {
+    let paths = Paths::from_env()?;
+    match command {
+        SignInsCommand::Forget { project } => {
+            println!("{}", keek::sign_ins::cli::forget(&paths, &project)?);
+        }
+        SignInsCommand::Import { project } => {
+            let cwd = std::env::current_dir().context(
+                "keek can't read the current folder. Run it from a worktree of the Project's repository",
+            )?;
+            let browser = std::env::var_os("HOME")
+                .and_then(|home| keek::sign_ins::session_browser(std::path::Path::new(&home)));
+            let target =
+                tokio::runtime::Runtime::new()?.block_on(keek::sign_ins::cli::import_target(
+                    &paths,
+                    &project,
+                    browser,
+                    &cwd,
+                    &keek::process::HostRunner,
+                ))?;
+            keek::viewer::run_standalone(target).context(
+                "keek could not open the Import sign-in window. Run keek sign-ins import from your desktop session",
+            )?;
+        }
+    }
+    Ok(std::process::ExitCode::SUCCESS)
 }
 
 async fn run_edit(raw: PathBuf, timeline: PathBuf, out: PathBuf) -> Result<()> {

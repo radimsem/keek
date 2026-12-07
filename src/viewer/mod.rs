@@ -23,6 +23,7 @@ pub mod theme;
 mod ui;
 pub mod verdict_view;
 pub use events::show_target;
+pub use sign_in_picker::run_standalone;
 pub use ui::{init, run};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct SlotId(pub usize);
