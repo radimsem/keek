@@ -36,7 +36,7 @@ fn write(browser: Option<&str>, session: &Path) -> io::Result<()> {
     fs::write(session.join(MIMEAPPS), content)
 }
 
-fn https_defaults(mimeapps: &str) -> impl Iterator<Item = &str> {
+pub(crate) fn https_defaults(mimeapps: &str) -> impl Iterator<Item = &str> {
     mimeapps
         .lines()
         .skip_while(|line| line.trim() != "[Default Applications]")

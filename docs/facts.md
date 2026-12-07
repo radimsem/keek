@@ -419,3 +419,16 @@ Checked the same day in a nested Agent Session, by `live_the_first_recorded_fram
 - With a marker that didn't match and no wait, the first frame of the Raw Recording had a mean luma of 14, which is video black.
 - With a matching marker bound read-only and `OMARCHY_SESSION_ID` set, the test passed and `open_session` took no longer.
 - With a marker that didn't match, waiting until no overlay-level `omarchy-background` layer was left also passed, and the test took about 5 s longer.
+
+## Saved Sign-ins
+
+Checked on 2026-12-07 on the developer's machine while planning, with chromium 158.0.8127.107, firefox 161.0.1 and libsecret 0.21.8.2 (versions from `pacman -Q`). Chrome, Brave and Edge are not installed there.
+
+- Chromium 158 `Cookies`: `meta` holds version 24 and last compatible version 24. Times are microseconds since 1601-01-01, an offset of 11 644 473 600 s from the Unix epoch. `samesite` is -1 for unspecified, 0 for none, 1 for lax and 2 for strict.
+- Chromium values start with `v10`, encrypted with the key derived from "peanuts", or `v11`, encrypted with the key derived from the password in the host keyring. The key is PBKDF2-HMAC-SHA1 with salt `saltysalt`, 1 iteration and 16 bytes, and the cipher is AES-128-CBC with an IV of 16 spaces and PKCS#7 padding. From version 24 the plaintext starts with the SHA-256 of `host_key`.
+- `chromium::SCHEMA_V24` matches, statement for statement, the `.schema` of the store Chromium 158 wrote on this machine (compared on 2026-12-07 without reading any row).
+- Chromium 158 on Linux keeps the store in `<profile>/Cookies` (`~/.config/chromium/Default/Cookies` here). Chromium on Windows moved it to `<profile>/Network/Cookies`; keek reads either, preferring `Network/`.
+- The host keyring holds the Chromium password under `xdg:schema` `chrome_libsecret_os_crypt_password_v2` and `application` `chromium`, labelled "Chromium Safe Storage". The `application` values and labels for Chrome, Brave and Edge are unchecked.
+- Firefox 161 `cookies.sqlite`: `user_version` is 17, and `firefox::SCHEMA_V17` matches the `.schema` of the store Firefox 161 wrote on this machine (compared on 2026-12-07 without reading any row). `expiry` is milliseconds since the Unix epoch, and `lastAccessed`, `creationTime` and `updateTime` are microseconds. `sameSite` is 0 for none, 1 for lax, 2 for strict and 256 for unset. `schemeMap` is 1 for HTTP and 2 for HTTPS.
+- A running Firefox keeps recent cookies only in `cookies.sqlite-wal` until it checkpoints, so a copy without the `-wal` file misses a fresh sign-in.
+- In an empty `HOME`, Firefox 161 makes its profiles in `.config/mozilla/firefox`, with a `profiles.ini` that has an `Install4F96D1932A9F858E` section. A running Firefox holds a POSIX write lock on `<profile>/.parentlock`.
