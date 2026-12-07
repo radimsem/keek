@@ -42,6 +42,7 @@ impl Actor {
     ) -> Finished {
         let mut opener = self.opener.take();
         let opening = Opening {
+            sign_ins: self.sign_ins.clone(),
             test_files: self.test_files.folder.clone(),
             placement: self.placement.clone(),
             credentials: self.credentials.clone(),

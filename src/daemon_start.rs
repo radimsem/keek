@@ -53,10 +53,11 @@ pub async fn run_with_viewer(
     crate::session_frame::clear(paths.runtime_dir()).await;
     remove_bar_state(&paths.bar_state());
     install_icons(paths.icon_theme()).await;
-    let sign_ins = paths.sign_ins();
-    if let Err(error) =
-        tokio::task::spawn_blocking(move || crate::sign_ins::expire(&sign_ins, chrono::Utc::now()))
-            .await
+    let expiry_root = paths.sign_ins();
+    if let Err(error) = tokio::task::spawn_blocking(move || {
+        crate::sign_ins::expire(&expiry_root, chrono::Utc::now())
+    })
+    .await
     {
         tracing::warn!(%error, "saved sign-ins expiry stopped unexpectedly");
     }
@@ -77,6 +78,7 @@ pub async fn run_with_viewer(
     let bar = crate::viewer::bar_viewer::BarStateViewer::new(viewer, paths.bar_state());
     let viewer: std::sync::Arc<dyn crate::viewer::Viewer> = bar.clone();
     let dependencies = crate::registry::Dependencies {
+        sign_ins: paths.sign_ins(),
         frames_dir: paths.runtime_dir().join("frames"),
         journals_dir: paths.state_dir().join("sessions"),
         session_idle_limit: session_idle_limit(

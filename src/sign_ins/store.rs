@@ -45,6 +45,7 @@ pub struct SignInsRecord {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ProjectSignIns {
     path: PathBuf,
+    project: String,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -62,10 +63,11 @@ pub enum StoreError {
     #[error("Could not read saved sign-ins at {path}: {source}. Check its permissions.")]
     Read { path: PathBuf, source: io::Error },
     #[error(
-        "The saved sign-ins record at {path} is invalid JSON or has invalid fields. Run `keek sign-ins forget <project>` to start again."
+        "The saved sign-ins record at {path} can't be read ({source}). Run `keek sign-ins forget {project}` to start again."
     )]
     Parse {
         path: PathBuf,
+        project: String,
         source: serde_json::Error,
     },
     #[error(
@@ -80,6 +82,7 @@ impl ProjectSignIns {
     pub fn new(root: &Path, project: &SessionName) -> Self {
         Self {
             path: root.join(project.to_string()),
+            project: project.to_string(),
         }
     }
 
@@ -94,9 +97,15 @@ impl ProjectSignIns {
     pub fn record(&self) -> Result<Option<SignInsRecord>, StoreError> {
         let path = self.path.join(RECORD_NAME);
         match fs::read(&path) {
-            Ok(bytes) => serde_json::from_slice(&bytes)
-                .map(Some)
-                .map_err(|source| StoreError::Parse { path, source }),
+            Ok(bytes) => {
+                serde_json::from_slice(&bytes)
+                    .map(Some)
+                    .map_err(|source| StoreError::Parse {
+                        path,
+                        project: self.project.clone(),
+                        source,
+                    })
+            }
             Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
             Err(source) => Err(StoreError::Read { path, source }),
         }
@@ -216,7 +225,10 @@ pub fn expire(root: &Path, now: DateTime<Utc>) -> Vec<String> {
 }
 
 fn expire_project(entry: fs::DirEntry, now: DateTime<Utc>) -> Result<Option<String>, StoreError> {
-    let folder = ProjectSignIns { path: entry.path() };
+    let folder = ProjectSignIns {
+        path: entry.path(),
+        project: entry.file_name().to_string_lossy().into_owned(),
+    };
     let read_error = |source| StoreError::Read {
         path: folder.path.clone(),
         source,

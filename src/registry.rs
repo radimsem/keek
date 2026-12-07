@@ -10,6 +10,7 @@ use crate::session::{
     SessionError, choose_name,
 };
 use crate::session_folder::{SessionFolder, SessionName};
+use crate::sign_ins::{Repository, SignInsRole};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -41,6 +42,8 @@ struct EndedCard {
     window_size: (i32, i32),
 }
 struct Entry {
+    project: String,
+    sign_ins: Option<SignInsRole>,
     card: CardDisposition,
     control: crate::session::control::Control,
     slot: crate::viewer::SlotId,
@@ -64,6 +67,7 @@ enum Lifecycle {
     ShuttingDown,
 }
 pub struct Dependencies {
+    pub sign_ins: PathBuf,
     pub frames_dir: PathBuf,
     pub journals_dir: PathBuf,
     pub session_idle_limit: std::time::Duration,
@@ -87,6 +91,7 @@ pub struct Prepared {
     reply: oneshot::Sender<Response>,
 }
 struct Opening {
+    repository: Option<Repository>,
     test_files: crate::test_files::TestFiles,
     credentials: crate::credentials::Credentials,
     project: String,

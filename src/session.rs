@@ -91,6 +91,7 @@ pub type OpenDriverFuture<'a> = std::pin::Pin<
     Box<dyn std::future::Future<Output = Result<Box<dyn Driver>, SessionError>> + Send + 'a>,
 >;
 pub struct Opening {
+    pub sign_ins: Option<crate::sign_ins::SessionSignIns>,
     pub test_files: Option<PathBuf>,
     pub placement: crate::compositor::Placement,
     pub credentials: crate::credentials::Credentials,
@@ -135,6 +136,7 @@ pub trait DriverFactory: Send + Sync {
     }
 }
 pub struct Actor {
+    pub sign_ins: Option<crate::sign_ins::SessionSignIns>,
     pub test_files: crate::test_files::TestFiles,
     pub frames_dir: PathBuf,
     pub journal: Option<crate::session_journal::Handle>,

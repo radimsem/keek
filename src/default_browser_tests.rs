@@ -8,6 +8,13 @@ struct Machine {
     session: PathBuf,
 }
 
+impl Machine {
+    fn prepare(&self) {
+        let browser = browser_id(&self.home, &self.applications);
+        write(browser.as_deref(), &self.session).unwrap();
+    }
+}
+
 fn machine(installed: &[&str]) -> Machine {
     let temp = tempfile::tempdir().unwrap();
     let home = temp.path().join("home");
@@ -33,19 +40,35 @@ fn pinned(browser: &str) -> String {
     )
 }
 
-#[test]
-fn links_open_in_the_developers_own_browser_when_the_sandbox_has_it() {
+fn machine_with_firefox_default() -> Machine {
     let machine = machine(&["chatgpt.desktop", "chromium.desktop", "firefox.desktop"]);
     fs::write(
         machine.home.join(".config/mimeapps.list"),
         "[Added Associations]\nx-scheme-handler/https=chatgpt.desktop\n\n[Default Applications]\ntext/plain=nvim.desktop\nx-scheme-handler/https=firefox.desktop;chromium.desktop\n",
     )
     .unwrap();
-    write(&machine.home, &machine.applications, &machine.session).unwrap();
+    machine
+}
+
+#[test]
+fn links_open_in_the_developers_own_browser_when_the_sandbox_has_it() {
+    let machine = machine_with_firefox_default();
+    machine.prepare();
     assert_eq!(
         fs::read_to_string(machine.session.join(MIMEAPPS)).unwrap(),
         pinned("firefox.desktop")
     );
+}
+
+#[test]
+fn the_session_browser_is_the_one_mimeapps_names() {
+    let firefox = machine_with_firefox_default();
+    assert_eq!(
+        browser_id(&firefox.home, &firefox.applications).as_deref(),
+        Some("firefox.desktop")
+    );
+    let no_browser = machine(&["chatgpt.desktop"]);
+    assert_eq!(browser_id(&no_browser.home, &no_browser.applications), None);
 }
 
 #[test]
@@ -56,7 +79,7 @@ fn links_open_in_chromium_when_the_developers_browser_is_outside_the_sandbox() {
         "[Default Applications]\nx-scheme-handler/https=brave-browser.desktop\n",
     )
     .unwrap();
-    write(&machine.home, &machine.applications, &machine.session).unwrap();
+    machine.prepare();
     assert_eq!(
         fs::read_to_string(machine.session.join(MIMEAPPS)).unwrap(),
         pinned("chromium.desktop")
@@ -66,7 +89,7 @@ fn links_open_in_chromium_when_the_developers_browser_is_outside_the_sandbox() {
 #[test]
 fn links_open_in_an_installed_browser_when_the_developer_set_no_default() {
     let machine = machine(&["chatgpt.desktop", "firefox.desktop"]);
-    write(&machine.home, &machine.applications, &machine.session).unwrap();
+    machine.prepare();
     assert_eq!(
         fs::read_to_string(machine.session.join(MIMEAPPS)).unwrap(),
         pinned("firefox.desktop")
@@ -76,6 +99,6 @@ fn links_open_in_an_installed_browser_when_the_developer_set_no_default() {
 #[test]
 fn a_sandbox_without_a_browser_gets_no_browser_defaults() {
     let machine = machine(&["chatgpt.desktop"]);
-    write(&machine.home, &machine.applications, &machine.session).unwrap();
+    machine.prepare();
     assert!(!machine.session.join(MIMEAPPS).exists());
 }

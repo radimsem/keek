@@ -1,3 +1,4 @@
+use crate::sign_ins::{Browser, SessionSignIns, binding};
 use std::ffi::OsString;
 use std::io;
 use std::os::unix::fs::PermissionsExt;
@@ -34,6 +35,8 @@ pub enum SandboxError {
 
 #[derive(Debug, Clone)]
 pub struct SandboxSpec {
+    pub sign_ins: Option<SessionSignIns>,
+    pub browser: Option<Browser>,
     pub test_files: Option<PathBuf>,
     pub credentials: crate::credentials::Credentials,
     pub project: String,
@@ -87,6 +90,8 @@ impl SandboxSpec {
         }
         nvidia_devices.sort();
         Ok(Self {
+            sign_ins: None,
+            browser: None,
             test_files: None,
             credentials: Default::default(),
             project: String::new(),
@@ -116,6 +121,7 @@ impl SandboxSpec {
             ("init.sh", include_str!("../assets/nested/init.sh")),
             ("session.sh", include_str!("../assets/nested/session.sh")),
             ("keyring.sh", include_str!("../assets/nested/keyring.sh")),
+            ("sign-ins.sh", include_str!("../assets/nested/sign-ins.sh")),
             (
                 "clipboard.sh",
                 include_str!("../assets/nested/clipboard.sh"),
@@ -142,6 +148,9 @@ impl SandboxSpec {
             &self.session_dir.join("toggles"),
         )?;
         crate::default_browser::prepare_session_browser(&self.home, &self.session_dir)?;
+        if self.sign_ins.is_some() && self.browser.and_then(Browser::flags_file).is_some() {
+            binding::write_flags(&self.session_dir)?;
+        }
         std::fs::write(
             self.session_dir.join("background-intro.session-id"),
             OMARCHY_SESSION_ID,
@@ -260,6 +269,8 @@ impl SandboxSpec {
                 "--unshare-pid",
                 "--unshare-ipc",
                 "--unshare-uts",
+                "--hostname",
+                "keek",
                 "--die-with-parent",
                 "--new-session",
                 "--clearenv",
@@ -483,6 +494,14 @@ impl SandboxSpec {
                 directory.as_os_str().to_owned(),
             ]);
         }
+        if let Some(sign_ins) = &self.sign_ins {
+            args.extend(binding::sandbox_args(
+                sign_ins,
+                &self.home,
+                &self.session_dir,
+                self.browser,
+            ));
+        }
         args.extend([
             OsString::from("--ro-bind"),
             self.session_dir.join("nested").into(),
@@ -501,3 +520,7 @@ fn write_executable(path: &Path, content: &str) -> io::Result<()> {
 #[cfg(test)]
 #[path = "sandbox_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "sandbox_sign_ins_tests.rs"]
+mod sign_ins_tests;

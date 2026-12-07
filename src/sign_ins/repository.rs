@@ -22,7 +22,9 @@ impl fmt::Display for Repository {
 
 #[derive(Debug, thiserror::Error)]
 pub enum RepositoryError {
-    #[error("Git could not identify the repository at {worktree}. Pass an existing git worktree.")]
+    #[error(
+        "Git could not identify the repository of {worktree}, which saved sign-ins need to know whose they are. Open the session from a git worktree, or remove `persist` from the Project Profile."
+    )]
     Unreadable {
         worktree: PathBuf,
         source: ProcessError,

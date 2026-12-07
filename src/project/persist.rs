@@ -2,6 +2,8 @@ use std::fmt;
 use std::path::{Component, Path};
 
 pub const KEEK_HOME_PATHS: &[&str] = &[
+    ".cache/keek",
+    ".cua-driver",
     ".config/hypr",
     ".config/omarchy",
     ".config/mimeapps.list",
@@ -148,6 +150,9 @@ mod tests {
             ".local",
             ".local/state/omarchy",
             ".config/chromium-flags.conf",
+            ".cache/keek",
+            ".cache/keek/sessions",
+            ".cua-driver",
         ] {
             let error = problem(&[raw.into()]).unwrap();
             assert!(
@@ -156,7 +161,11 @@ mod tests {
             );
         }
         assert_eq!(
-            problem(&[".local/share/keyrings".into(), ".config/Claude".into()]),
+            problem(&[
+                ".local/share/keyrings".into(),
+                ".config/Claude".into(),
+                ".cache/ms-playwright".into()
+            ]),
             None
         );
     }
