@@ -198,6 +198,8 @@ When the Agent Session used Saved Sign-ins, the Session Footer's Verdict detail 
 
 The Omarchy bar shows keek through a Bar Widget, which lives in its own repository, `radimsem/omarchy-keek` (plugin id `radimsem.keek`). Hyprland gives a named workspace a negative id, and the stock workspaces widget skips those, so the bar says nothing about the Agents Workspace without it. The widget needs Omarchy 4. keek never edits `shell.json`: the developer installs and enables the widget.
 
+The close button asks before it stops a running session and stays available during a Takeover. Confirming runs `keek session stop <n> --id <id>`. Closing an ended card runs `keek session dismiss <n> --id <id>` at once. Both commands use the number and session name from Bar State so a stale card cannot act on a session that took its place. They exit 0 on success or exit 1 with a line the widget shows on the card.
+
 The widget reads the Bar State, a file keek publishes at `$XDG_RUNTIME_DIR/keek/bar.json`, beside `daemon.sock`.
 
 - **When it exists.** The daemon rewrites it whenever the waiting list changes or a session opens, closes, changes focus or its snapshot changes (a new last Action, a Check mark, a state change, or the end of a session). So `detail`, `checks` and `in_focus` can differ between two writes while `state` stays the same. A session that ends keeps its entry, with `state` `ended` and its `verdict`, until the developer dismisses its card or a new session takes its place. Only then does the entry leave. Each write goes to a temporary file in the same folder and is renamed over the old one, so a reader never sees half a file.

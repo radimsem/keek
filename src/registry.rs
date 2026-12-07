@@ -37,6 +37,7 @@ pub struct Registry {
     lifecycle: Lifecycle,
 }
 struct EndedCard {
+    project: String,
     slot: crate::viewer::SlotId,
     frame: Option<PathBuf>,
     end: SessionEnd,
@@ -50,6 +51,8 @@ struct Entry {
     control: crate::session::control::Control,
     slot: crate::viewer::SlotId,
     closing: Arc<AtomicBool>,
+    stop: watch::Sender<()>,
+    held: Option<Vec<oneshot::Sender<Response>>>,
     worktree: PathBuf,
     mailbox: mpsc::Sender<ActorRequest>,
     close: mpsc::Sender<CloseRequest>,
@@ -189,69 +192,6 @@ impl Registry {
             }
         }
     }
-    pub async fn finished(&mut self, finished: Finished) {
-        if let Some(entry) = self.sessions.remove(&finished.name) {
-            let ended = match &entry.events.borrow().state {
-                SessionState::Ended(ended) => {
-                    Some((ended.frame.clone(), ended.end.clone(), ended.folder.clone()))
-                }
-                SessionState::Opening
-                | SessionState::Open
-                | SessionState::Closing
-                | SessionState::Rendering { .. } => None,
-            };
-            if let Some((frame, end, folder)) = ended {
-                if self.dependencies.viewer.supports_cards() && entry.card == CardDisposition::Keep
-                {
-                    self.places.end(&finished.name);
-                    self.cards.insert(
-                        finished.name.clone(),
-                        EndedCard {
-                            slot: entry.slot,
-                            frame,
-                            end,
-                            folder,
-                            window_size: entry.window_size,
-                        },
-                    );
-                } else {
-                    self.leave_card(&finished.name, entry.slot, frame).await;
-                }
-            } else {
-                self.leave_card(&finished.name, entry.slot, None).await;
-            }
-            if let Some(sign_ins) = entry.sign_ins
-                && let Err(error) =
-                    tokio::task::spawn_blocking(move || sign_ins.clear_chromium_locks()).await
-            {
-                tracing::warn!(%error, "could not finish removing Chromium's lock files");
-            }
-        }
-        let tree = crate::session_project::tree_path(&self.dependencies.trees, &finished.name);
-        let cleanup = tokio::task::spawn_blocking(move || match std::fs::remove_dir_all(tree) {
-            Ok(()) => Ok(()),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-            Err(e) => Err(e),
-        })
-        .await;
-        match cleanup {
-            Ok(Ok(())) => {}
-            Ok(Err(error)) => tracing::error!(%error, "could not remove the worktree's copy"),
-            Err(error) => tracing::error!(%error, "could not finish removing the worktree's copy"),
-        }
-        if self.sessions.is_empty() {
-            if let Err(error) = self.dependencies.compositor.remove().await {
-                tracing::error!(%error,"could not disable Session Window rule");
-            }
-            if let Err(error) = self.dependencies.compositor.release_caught_windows().await {
-                tracing::warn!(%error, "could not return a window the Session Window rule caught");
-            }
-        }
-        if let Some(reply) = finished.reply {
-            let _ = reply.send(finished.response);
-        }
-        self.admit_waiting().await;
-    }
     pub async fn handle(
         &mut self,
         request: Request,
@@ -289,6 +229,10 @@ impl Registry {
                 arguments,
             } => {
                 if let Some(entry) = self.sessions.get_mut(&session) {
+                    if let Some(held) = &mut entry.held {
+                        held.push(reply);
+                        return;
+                    }
                     if entry.closing.load(Ordering::SeqCst) {
                         let _ = reply.send(Response::Refused {
                             message: format!(
@@ -347,6 +291,10 @@ impl Registry {
             }
             Request::CloseSession { session, summary } => {
                 if let Some(entry) = self.sessions.get_mut(&session) {
+                    if let Some(held) = &mut entry.held {
+                        held.push(reply);
+                        return;
+                    }
                     if entry.closing.swap(true, Ordering::SeqCst) {
                         let _ = reply.send(Response::Refused { message: format!("Agent Session {session} is already closing. Open a new Agent Session.") });
                         return;
@@ -393,6 +341,9 @@ impl Registry {
             }
             Request::CancelWait { id } => {
                 let _ = reply.send(self.cancel_wait(id).await);
+            }
+            Request::StopSession { n, id } => {
+                let _ = reply.send(self.stop_session(n, &id));
             }
             Request::Shutdown => {
                 let response = self.shutdown();
@@ -488,6 +439,9 @@ mod opening;
 
 #[path = "registry_waiting.rs"]
 mod waiting;
+
+#[path = "registry_close.rs"]
+mod close;
 
 #[path = "session_recovery.rs"]
 mod recovery;

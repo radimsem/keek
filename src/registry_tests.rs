@@ -371,6 +371,8 @@ impl Harness {
     }
 }
 
+#[path = "registry_close_tests.rs"]
+mod close;
 #[path = "registry_sign_ins_tests.rs"]
 mod sign_ins_tests;
 #[path = "registry_waiting_tests.rs"]

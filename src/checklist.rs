@@ -53,6 +53,7 @@ pub enum IncompleteReason {
     HostWindowOpened,
     RecordingNotStopped,
     DaemonStopped,
+    StoppedFromBar,
 }
 fn idle_duration(limit: std::time::Duration) -> (String, &'static str, &'static str) {
     let seconds = limit.as_secs();
@@ -85,6 +86,7 @@ impl IncompleteReason {
                 "The session opened another window on the developer's desktop"
             }
             Self::DaemonStopped => "The keek daemon stopped",
+            Self::StoppedFromBar => return "The developer stopped this Agent Session. keek is filing its Evidence as Incomplete.".into(),
             Self::RecordingNotStopped => return "keek could not stop the recording, so it ended the session and filed it as an Incomplete Session. Open a new Agent Session.".into(),
         };
         format!(
@@ -103,12 +105,24 @@ impl IncompleteReason {
             Self::DaemonStopped => {
                 "The keek daemon stopped during the session, and the next daemon filed it.".into()
             }
+            Self::StoppedFromBar => "The developer stopped this session from the bar.".into(),
             Self::RecordingNotStopped => "keek could not stop the recording after close_session, so the session has no Verdict.".into(),
             Self::DesktopStopped => "The session's desktop stopped before close_session.".into(),
             Self::HostWindowOpened => "keek ended the session because the session opened a window on the developer's desktop other than its Session Window.".into(),
         }
     }
     pub fn ended_refusal(&self, name: &SessionName, evidence: Option<&Path>) -> String {
+        if *self == Self::StoppedFromBar {
+            return match evidence {
+                Some(folder) => format!(
+                    "The developer stopped this Agent Session. Its Evidence is filed as Incomplete at {}.",
+                    folder.display()
+                ),
+                None => {
+                    "The developer stopped this Agent Session. Its Evidence was not filed.".into()
+                }
+            };
+        }
         let evidence = match evidence {
             Some(folder) => format!("Its Evidence is in {}.", folder.display()),
             None => "Its Evidence was not filed.".into(),
@@ -129,6 +143,7 @@ impl IncompleteReason {
             Self::HostWindowOpened => "Opened another window".into(),
             Self::DaemonStopped => "Daemon stopped".into(),
             Self::RecordingNotStopped => "Recording not stopped".into(),
+            Self::StoppedFromBar => "Stopped from the bar".into(),
         }
     }
 }

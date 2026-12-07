@@ -51,7 +51,7 @@ impl Actor {
     }
     #[allow(clippy::too_many_arguments)]
     pub(super) async fn end_session(
-        &self,
+        &mut self,
         driver: &mut dyn Driver,
         inbox: &mut Inbox,
         controller_task: &mut Option<tokio::task::JoinHandle<()>>,
@@ -72,7 +72,11 @@ impl Actor {
         if end.is_some() {
             self.publish(SessionState::Closing, last_action);
         }
-        inbox.refuse_all(&self.name);
+        if end == Some(SessionEnd::Incomplete(IncompleteReason::StoppedFromBar)) {
+            self.held.extend(inbox.hold_all());
+        } else {
+            inbox.refuse_all(&self.name);
+        }
         let stopped =
             call_driver(driver, "stop_recording", json!({}), Duration::from_secs(30)).await;
         // Closing the sandbox drops the window guard and its cause.
@@ -210,7 +214,7 @@ impl Actor {
                         )
                     })
                     .unwrap_or(Millis(0));
-                let mut inputs = crate::session_evidence::Inputs::from(self);
+                let mut inputs = crate::session_evidence::Inputs::from(&*self);
                 inputs.profile = inputs.profile.with_saved_sign_ins(saved_sign_ins);
                 match crate::session_evidence::file(inputs, end, videos, summary, edited, timeline)
                     .await

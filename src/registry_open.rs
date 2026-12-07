@@ -316,6 +316,7 @@ impl Registry {
             )
             .await;
         let (control, control_commands) = crate::session::control::Control::new();
+        let (stop, stop_receiver) = watch::channel(());
         self.sessions.insert(
             name.clone(),
             Entry {
@@ -325,6 +326,8 @@ impl Registry {
                 control: control.clone(),
                 slot,
                 closing: Arc::clone(&closing),
+                stop,
+                held: None,
                 worktree: worktree.clone(),
                 mailbox: sender,
                 close,
@@ -343,6 +346,8 @@ impl Registry {
                 journal: Some(journal),
                 idle_limit: self.dependencies.session_idle_limit,
                 opener,
+                stop: stop_receiver,
+                held: Vec::new(),
                 control,
                 control_commands: Some(control_commands),
                 compositor: self.dependencies.compositor.clone(),

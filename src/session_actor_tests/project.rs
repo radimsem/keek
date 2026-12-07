@@ -47,6 +47,8 @@ async fn project_prepare_can_outlast_the_desktop_handshake_limit() {
         journal: None,
         idle_limit: Duration::from_secs(300),
         opener: None,
+        stop: watch::channel(()).1,
+        held: Vec::new(),
         control,
         control_commands: Some(control_commands),
         compositor: Arc::new(FakeCompositor),

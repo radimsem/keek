@@ -4,7 +4,7 @@ use crate::slots::Slot;
 use crate::viewer::{CardSpot, ShowTarget, SlotId, ViewerCommand};
 
 #[derive(Default)]
-struct RailViewer {
+pub(super) struct RailViewer {
     opened: Mutex<Vec<crate::viewer::SessionInfo>>,
     arranged: Mutex<Vec<Vec<(SlotId, CardSpot)>>>,
     stills: Mutex<Vec<(SlotId, PathBuf)>>,
@@ -28,7 +28,7 @@ impl crate::viewer::Viewer for RailViewer {
     }
 }
 
-fn rail_harness() -> (Harness, Arc<RailViewer>) {
+pub(super) fn rail_harness() -> (Harness, Arc<RailViewer>) {
     let mut h = Harness::new(4);
     let viewer = Arc::new(RailViewer::default());
     h.registry.dependencies.viewer = viewer.clone();
@@ -170,7 +170,7 @@ async fn a_shortcut_number_shows_the_session_with_that_number() {
 }
 
 /// Answers the host calls a Takeover makes, so the controller reaches the Takeover state.
-struct TakeoverHost(Runner);
+pub(super) struct TakeoverHost(pub(super) Runner);
 impl ProcessRunner for TakeoverHost {
     fn output<'a>(
         &'a self,

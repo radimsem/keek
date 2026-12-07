@@ -66,6 +66,7 @@ impl Actor {
                     response: self.mask_reply(refusal(error)),
                     name: self.name,
                     reply: Some(open_reply),
+                    held: self.held,
                 };
             }
         };
@@ -105,6 +106,7 @@ impl Actor {
                     response: self.mask_reply(refusal(e)),
                     name: self.name,
                     reply: Some(open_reply),
+                    held: self.held,
                 };
             }
         };
@@ -122,6 +124,7 @@ impl Actor {
                     response: self.mask_reply(refusal(error)),
                     name: self.name,
                     reply: Some(open_reply),
+                    held: self.held,
                 };
             }
         };
@@ -182,8 +185,8 @@ impl Actor {
         let mut paused = false;
         let reason = 'requests: loop {
             let request = tokio::select! { biased;
+                reason = self.interrupted(&mut state.opener) => break 'requests Some(reason),
                 () = &mut state.ended => break 'requests Some(crate::checklist::IncompleteReason::DesktopStopped),
-                () = self.opener_gone(&mut state.opener) => break 'requests Some(crate::checklist::IncompleteReason::OpenerLeft),
                 close = Inbox::next_close(&mut inbox.close) => {
                     if let Some(close) = close
                         && let Some((close, ready)) = self.close_when_idle(&mut state, &mut inbox, close).await {
@@ -264,6 +267,7 @@ impl Actor {
                 }
             }
         };
+        self.closing.store(true, Ordering::SeqCst);
         let videos = match reason {
             Some(_) => crate::evidence::writable_videos_dir(self.runner.as_ref())
                 .await
@@ -287,6 +291,7 @@ impl Actor {
             name: self.name,
             response,
             reply: None,
+            held: self.held,
         }
     }
     pub(super) async fn add_check(

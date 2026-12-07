@@ -104,6 +104,10 @@ pub enum Request {
     CancelWait {
         id: WaitId,
     },
+    StopSession {
+        n: usize,
+        id: SessionName,
+    },
     /// Asks the daemon to exit. It refuses while an Agent Session is open.
     Shutdown,
 }

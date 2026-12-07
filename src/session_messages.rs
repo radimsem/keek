@@ -42,6 +42,7 @@ pub struct Finished {
     pub name: SessionName,
     pub response: Response,
     pub reply: Option<oneshot::Sender<Response>>,
+    pub held: Vec<oneshot::Sender<Response>>,
 }
 
 pub struct CloseRequest {
