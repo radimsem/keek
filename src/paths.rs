@@ -124,6 +124,11 @@ impl Paths {
     }
 
     #[must_use]
+    pub fn sign_ins(&self) -> PathBuf {
+        self.data_dir.join("keek/sign-ins")
+    }
+
+    #[must_use]
     pub fn state_dir(&self) -> &Path {
         &self.state_dir
     }
@@ -199,6 +204,18 @@ mod tests {
         .unwrap();
 
         assert_eq!(paths.icon_theme(), Path::new("/data/icons/hicolor"));
+    }
+
+    #[test]
+    fn sign_ins_live_in_the_xdg_data_folder() {
+        let paths = paths_from(&[
+            ("XDG_RUNTIME_DIR", "/run/user/1000"),
+            ("XDG_DATA_HOME", "/data"),
+            ("HOME", "/home/me"),
+        ])
+        .unwrap();
+
+        assert_eq!(paths.sign_ins(), Path::new("/data/keek/sign-ins"));
     }
 
     #[test]
