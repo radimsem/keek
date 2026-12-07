@@ -12,6 +12,7 @@ mod default_browser;
 pub mod driver;
 pub mod editor;
 pub mod evidence;
+pub mod history;
 pub mod icons;
 pub mod ipc;
 pub mod lan_block;
