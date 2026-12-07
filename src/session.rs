@@ -1,5 +1,5 @@
 use crate::catalog::Catalog;
-use crate::checklist::Checklist;
+use crate::checklist::{Checklist, IncompleteReason};
 use crate::clock::Clock;
 use crate::driver::{Driver, DriverError};
 use crate::ipc::{CheckStatus, LastAction, Response, SessionSnapshot, SessionState};
@@ -142,6 +142,8 @@ pub struct Actor {
     pub journal: Option<crate::session_journal::Handle>,
     pub idle_limit: Duration,
     pub opener: Option<watch::Receiver<()>>,
+    pub stop: watch::Receiver<()>,
+    pub held: Vec<oneshot::Sender<Response>>,
     pub control: control::Control,
     pub control_commands: Option<mpsc::Receiver<control::Command>>,
     pub compositor: Arc<dyn crate::compositor::Compositor>,
@@ -194,6 +196,7 @@ impl Actor {
             | Response::Prepared(_)
             | Response::WatchEnded
             | Response::ShuttingDown
+            | Response::Accepted
             | Response::ShutdownRefused { .. } => response,
         }
     }
@@ -346,6 +349,35 @@ impl Actor {
         // A dropped watch sender stays ready while a queued close must finish.
         if self.closing.load(Ordering::SeqCst) {
             std::future::pending::<()>().await;
+        }
+    }
+
+    fn stop_requested(&self) -> impl Future<Output = ()> {
+        let mut stop = self.stop.clone();
+        async move {
+            if stop.changed().await.is_err() {
+                std::future::pending::<()>().await;
+            }
+        }
+    }
+
+    async fn interrupted(&self, opener: &mut Option<watch::Receiver<()>>) -> IncompleteReason {
+        tokio::select! { biased;
+            () = self.stop_requested() => IncompleteReason::StoppedFromBar,
+            () = self.opener_gone(opener) => IncompleteReason::OpenerLeft,
+        }
+    }
+
+    fn end_reply(
+        &mut self,
+        reply: oneshot::Sender<Response>,
+        reason: &IncompleteReason,
+        response: Response,
+    ) {
+        if *reason == IncompleteReason::StoppedFromBar {
+            self.held.push(reply);
+        } else {
+            let _ = reply.send(response);
         }
     }
 }

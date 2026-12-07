@@ -1,7 +1,9 @@
 use crate::{
     bar_state::{self, BAR_STATE_VERSION, BarSession, BarState},
     ipc::SessionSnapshot,
-    viewer::{CardSpot, SessionInfo, SlotId, Still, Viewer, ViewerCommand, ViewerFuture},
+    viewer::{
+        CardSpot, SessionInfo, SlotId, Still, Viewer, ViewerCommand, ViewerFuture, WaitingInfo,
+    },
 };
 use std::{collections::BTreeMap, path::PathBuf, sync::Arc};
 use tokio::{
@@ -19,6 +21,7 @@ enum BarCommand {
     Opened(Box<SessionInfo>, watch::Receiver<SessionSnapshot>),
     Arranged(Vec<(SlotId, CardSpot)>),
     Closed(SlotId),
+    Waiting(Vec<WaitingInfo>),
     Changed,
     Shutdown,
 }
@@ -84,6 +87,12 @@ impl Viewer for BarStateViewer {
             self.send(BarCommand::Closed(slot)).await;
         })
     }
+    fn waiting(&self, waiting: Vec<WaitingInfo>) -> ViewerFuture<'_> {
+        Box::pin(async move {
+            self.inner.waiting(waiting.clone()).await;
+            self.send(BarCommand::Waiting(waiting)).await;
+        })
+    }
     fn arranged(&self, cards: Vec<(SlotId, CardSpot)>) -> ViewerFuture<'_> {
         Box::pin(async move {
             self.inner.arranged(cards.clone()).await;
@@ -108,6 +117,7 @@ async fn publish(
     sender: mpsc::WeakSender<BarCommand>,
 ) {
     let mut cards = BTreeMap::<SlotId, Card>::new();
+    let mut waiting = Vec::new();
     let mut forwarders = JoinSet::new();
     while let Some(command) = commands.recv().await {
         match command {
@@ -135,14 +145,15 @@ async fn publish(
                     closed.forwarder.abort();
                 }
             }
+            BarCommand::Waiting(queue) => waiting = queue,
             BarCommand::Changed => {}
             BarCommand::Shutdown => break,
         }
         while forwarders.try_join_next().is_some() {}
         let sessions = bar_sessions(&cards);
-        store(path.clone(), sessions).await;
+        store(path.clone(), sessions, &waiting).await;
     }
-    store(path, Vec::new()).await;
+    store(path, Vec::new(), &[]).await;
 }
 
 // Holds a weak sender so a dropped BarStateViewer closes the channel and ends the writer.
@@ -170,9 +181,10 @@ fn bar_sessions(cards: &BTreeMap<SlotId, Card>) -> Vec<BarSession> {
         .collect()
 }
 
-async fn store(path: PathBuf, sessions: Vec<BarSession>) {
+async fn store(path: PathBuf, sessions: Vec<BarSession>, waiting: &[WaitingInfo]) {
+    let waiting: Vec<_> = waiting.iter().map(bar_state::bar_waiting).collect();
     let stored = tokio::task::spawn_blocking(move || {
-        if sessions.is_empty() {
+        if sessions.is_empty() && waiting.is_empty() {
             bar_state::remove(&path)
         } else {
             bar_state::write(
@@ -180,6 +192,7 @@ async fn store(path: PathBuf, sessions: Vec<BarSession>) {
                 &BarState {
                     version: BAR_STATE_VERSION,
                     sessions,
+                    waiting,
                 },
             )
         }

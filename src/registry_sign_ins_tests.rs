@@ -204,6 +204,27 @@ async fn a_finished_writer_leaves_no_chromium_lock_in_its_kept_profile() {
 }
 
 #[tokio::test]
+async fn a_writer_stopped_from_the_bar_leaves_no_chromium_locks() {
+    let mut harness = with_persist();
+    let writer = harness.open(harness.worktree("a")).await;
+    let kept = kept_chromium(&harness);
+    for name in SINGLETONS {
+        std::os::unix::fs::symlink("keek-12", kept.join(name)).unwrap();
+    }
+
+    let response = harness
+        .request(Request::StopSession { n: 1, id: writer })
+        .await;
+    assert_eq!(response, Response::Accepted);
+    let finished = harness.registry.tasks.join_next().await.unwrap().unwrap();
+    harness.registry.finished(finished).await;
+
+    for name in SINGLETONS {
+        assert!(!present(&kept.join(name)), "{name} is still there");
+    }
+}
+
+#[tokio::test]
 async fn a_new_writer_clears_the_chromium_lock_a_crashed_keek_left() {
     let mut harness = with_persist();
     let kept = kept_chromium(&harness);

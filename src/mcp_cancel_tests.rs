@@ -52,6 +52,17 @@ async fn cancelling_request_help_withdraws_the_request_at_the_daemon() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn cancelling_open_session_withdraws_the_request_at_the_daemon() {
+    let (id, next) = daemon_view_after_cancel(
+        "open_session",
+        r#"{"project":"app","worktree":"/tmp/w","goal":"g","checks":["c"]}"#,
+    )
+    .await;
+
+    assert_eq!(next, Some(Message::Cancel { id }));
+}
+
+#[tokio::test(start_paused = true)]
 async fn cancelling_a_forwarded_call_leaves_it_running_at_the_daemon() {
     let (_, next) = daemon_view_after_cancel("click", r#"{"session":"app_12-00-00"}"#).await;
 

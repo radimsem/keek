@@ -133,7 +133,7 @@ The Omarchy bar button that shows the open Agent Sessions as one dot each and sw
 _Avoid_: tray icon, indicator, applet
 
 **Bar State**:
-The file the daemon publishes for the Bar Widget: one entry per Agent Session on the Agents Workspace, and nothing when none is left.
+The file the daemon publishes for the Bar Widget. It has one entry per Agent Session on the Agents Workspace, plus each open waiting for a place, and nothing when none is left.
 _Avoid_: status file, bar feed
 
 ## Outcome

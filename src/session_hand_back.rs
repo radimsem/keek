@@ -14,12 +14,12 @@ impl Actor {
         let capture = self.capture_hand_back(driver, span, baseline);
         tokio::pin!(capture);
         tokio::select! { biased;
+                reason = self.interrupted(opener) => Err(reason),
                 () = &mut ended => Err(IncompleteReason::DesktopStopped),
                 response = &mut capture => {
                     *deadline = tokio::time::Instant::now() + self.idle_limit;
                     Ok(response)
                 },
-                () = self.opener_gone(opener) => Err(IncompleteReason::OpenerLeft),
         }
     }
     async fn capture_hand_back(

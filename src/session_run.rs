@@ -1,6 +1,9 @@
 use super::*;
 use crate::timeline::{CheckId, CheckOutcome, PausedSpan};
 
+pub(super) const STOPPED_BEFORE_OPEN: &str =
+    "The developer stopped this Agent Session before it opened. Nothing was recorded.";
+
 pub(super) struct LoopState {
     pub(super) driver: Box<dyn Driver>,
     pub(super) opener: Option<watch::Receiver<()>>,
@@ -54,20 +57,14 @@ impl Actor {
         };
         self.progress.send("Building Project Layer");
         let mounts = match tokio::select! { biased;
+            () = self.stop_requested() => Err(SessionError::Refused(STOPPED_BEFORE_OPEN.into())),
             () = opener_left(&mut opener) => {
                 Err(SessionError::Refused("The coding agent disconnected during setup. Open a new Agent Session.".into()))
             },
             result = self.factory.prepare(&self.folder, &opening) => result,
         } {
             Ok(mounts) => mounts,
-            Err(error) => {
-                self.remove_cancelled_folder().await;
-                return Finished {
-                    response: self.mask_reply(refusal(error)),
-                    name: self.name,
-                    reply: Some(open_reply),
-                };
-            }
+            Err(error) => return self.fail_open(error, open_reply).await,
         };
         self.toolchains = mounts.toolchains.clone();
         if let Some(journal) = &self.journal {
@@ -82,6 +79,7 @@ impl Actor {
         }
         self.progress.send("Starting desktop");
         let mut driver = match tokio::select! { biased;
+            () = self.stop_requested() => Err(SessionError::Refused(STOPPED_BEFORE_OPEN.into())),
             () = opener_left(&mut opener) => {
                 Err(SessionError::Refused("The coding agent disconnected during setup. Open a new Agent Session.".into()))
             },
@@ -99,30 +97,23 @@ impl Actor {
         }) } => result,
         } {
             Ok(d) => d,
-            Err(e) => {
-                self.remove_cancelled_folder().await;
-                return Finished {
-                    response: self.mask_reply(refusal(e)),
-                    name: self.name,
-                    reply: Some(open_reply),
-                };
-            }
+            Err(error) => return self.fail_open(error, open_reply).await,
         };
-        if let Some(address) = driver.session_window() {
-            self.window.placed(address, &*self.compositor).await;
-        }
-        self.progress.send("Starting App Under Test");
-        let opened = self.setup(driver.as_mut()).await;
+        let opened = tokio::select! { biased;
+            () = self.stop_requested() => Err(SessionError::Refused(STOPPED_BEFORE_OPEN.into())),
+            result = async {
+                if let Some(address) = driver.session_window() {
+                    self.window.placed(address, &*self.compositor).await;
+                }
+                self.progress.send("Starting App Under Test");
+                self.setup(driver.as_mut()).await
+            } => result,
+        };
         let zero = match opened {
             Ok(zero) => zero,
             Err(error) => {
                 let _ = close_driver(driver.as_mut()).await;
-                self.remove_cancelled_folder().await;
-                return Finished {
-                    response: self.mask_reply(refusal(error)),
-                    name: self.name,
-                    reply: Some(open_reply),
-                };
+                return self.fail_open(error, open_reply).await;
             }
         };
         if let Some(journal) = &self.journal {
@@ -182,8 +173,8 @@ impl Actor {
         let mut paused = false;
         let reason = 'requests: loop {
             let request = tokio::select! { biased;
+                reason = self.interrupted(&mut state.opener) => break 'requests Some(reason),
                 () = &mut state.ended => break 'requests Some(crate::checklist::IncompleteReason::DesktopStopped),
-                () = self.opener_gone(&mut state.opener) => break 'requests Some(crate::checklist::IncompleteReason::OpenerLeft),
                 close = Inbox::next_close(&mut inbox.close) => {
                     if let Some(close) = close
                         && let Some((close, ready)) = self.close_when_idle(&mut state, &mut inbox, close).await {
@@ -264,6 +255,7 @@ impl Actor {
                 }
             }
         };
+        self.closing.store(true, Ordering::SeqCst);
         let videos = match reason {
             Some(_) => crate::evidence::writable_videos_dir(self.runner.as_ref())
                 .await
@@ -287,8 +279,24 @@ impl Actor {
             name: self.name,
             response,
             reply: None,
+            held: self.held,
         }
     }
+
+    async fn fail_open(
+        self,
+        error: SessionError,
+        open_reply: oneshot::Sender<Response>,
+    ) -> Finished {
+        self.remove_cancelled_folder().await;
+        Finished {
+            response: self.mask_reply(refusal(error)),
+            name: self.name,
+            reply: Some(open_reply),
+            held: Vec::new(),
+        }
+    }
+
     pub(super) async fn add_check(
         &mut self,
         last_action: &Option<LastAction>,

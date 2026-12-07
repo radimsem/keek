@@ -104,6 +104,28 @@ fn takeover(phase: TakeoverPhase) -> ControlState {
 }
 
 #[test]
+fn an_entry_carries_its_session_name_as_id() {
+    let entry = bar_session(&info(0), &working(), false, at(5));
+    assert_eq!(entry.id.to_string(), "billing-12-00-00");
+    assert_eq!(
+        serde_json::to_value(&entry).unwrap()["id"],
+        "billing-12-00-00"
+    );
+}
+
+#[test]
+fn a_session_still_setting_up_reads_as_opening() {
+    let entry = bar_session(
+        &info(0),
+        &snapshot(ControlState::Verifier, SessionState::Opening),
+        false,
+        at(5),
+    );
+    assert_eq!(entry.state, BarSessionState::Opening);
+    assert_eq!(serde_json::to_value(&entry).unwrap()["state"], "opening");
+}
+
+#[test]
 fn a_working_session_reads_as_working_with_its_slot_number_and_colour() {
     let session = bar_session(&info(1), &working(), true, at(42));
     assert_eq!(session.n, 2);
@@ -205,6 +227,7 @@ fn the_file_is_replaced_whole_and_parses_after_two_writes() {
     let state = BarState {
         version: BAR_STATE_VERSION,
         sessions: vec![bar_session(&info(0), &working(), true, at(42))],
+        waiting: Vec::new(),
     };
     write(&path, &state).unwrap();
     write(&path, &state).unwrap();

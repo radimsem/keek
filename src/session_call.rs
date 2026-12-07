@@ -22,9 +22,12 @@ impl Actor {
         self.sample_takeover(state, &current).await;
         let mut keepalive = keepalive::timer();
         let entry = loop {
-            tokio::select! {
+            tokio::select! { biased;
+                reason = self.interrupted(&mut state.opener) => {
+                    self.end_reply(reply, &reason, refusal(reason.refusal()));
+                    return CallEnd::End(reason);
+                }
                 entry = self.control.gate.enter_for(arrival) => break entry,
-                () = self.opener_gone(&mut state.opener) => return CallEnd::End(IncompleteReason::OpenerLeft),
                 _ = keepalive.tick() => keepalive::keep_recording(state.driver.as_mut()).await,
                 _ = control.changed() => {
                     let current = self.events.borrow().control.clone();
@@ -47,7 +50,7 @@ impl Actor {
                 {
                     Ok(response) => response,
                     Err(reason) => {
-                        let _ = reply.send(refusal(reason.refusal()));
+                        self.end_reply(reply, &reason, refusal(reason.refusal()));
                         return CallEnd::End(reason);
                     }
                 };
@@ -59,7 +62,13 @@ impl Actor {
             .send_if_modified(|snapshot| std::mem::take(&mut snapshot.reminded));
         if tool == super::delegate::TOOL {
             let (response, end) = self.delegate_step(state, inbox, arguments).await;
-            let _ = reply.send(self.mask_reply(response));
+            let response = self.mask_reply(response);
+            match &end {
+                CallEnd::End(reason) => self.end_reply(reply, reason, response),
+                CallEnd::Replied | CallEnd::Close(_, _) => {
+                    let _ = reply.send(response);
+                }
+            }
             return end;
         }
         let (mut arguments, action) = match self.catalog.prepare_call(&tool, &self.name, arguments)
@@ -143,7 +152,7 @@ impl Actor {
             result
         };
         self.persist(&state.timeline).await;
-        let _ = reply.send(self.mask_reply(if accepted_close.is_some() {
+        let response = self.mask_reply(if accepted_close.is_some() {
             self.closing_refusal(&tool)
         } else if let Some(reason) = interrupted {
             refusal(reason.refusal())
@@ -152,19 +161,20 @@ impl Actor {
                 Ok(value) => Response::ToolResult(value),
                 Err(error) => refusal(error),
             }
-        }));
+        });
+        if let Some(reason) = interrupted {
+            self.end_reply(reply, &reason, response);
+            return CallEnd::End(reason);
+        }
+        let _ = reply.send(response);
         if let Some((close, ready)) = accepted_close {
             drop(_permit);
             return CallEnd::Close(close, ready);
         }
-        if let Some(reason) = interrupted {
-            return CallEnd::End(reason);
-        }
         CallEnd::Replied
     }
 
-    /// Runs the future `start` makes until it finishes, the desktop stops, the opener leaves or a
-    /// close is accepted. A close that is refused leaves the future running.
+    // A refused close leaves the driver's future running.
     pub(super) async fn race<'s, F: Future>(
         &mut self,
         state: &'s mut LoopState,
@@ -185,6 +195,7 @@ impl Actor {
         tokio::pin!(calling);
         loop {
             tokio::select! { biased;
+                reason = self.interrupted(opener) => break Raced::Ended(reason),
                 () = &mut *ended => break Raced::Ended(IncompleteReason::DesktopStopped),
                 close = Inbox::next_close(&mut inbox.close) => {
                     if let Some(close) = close
@@ -193,7 +204,6 @@ impl Actor {
                     }
                 }
                 output = &mut calling => break Raced::Finished(output),
-                () = self.opener_gone(opener) => break Raced::Ended(IncompleteReason::OpenerLeft),
             }
         }
     }

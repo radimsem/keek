@@ -227,6 +227,8 @@ async fn start_with(
         journal: None,
         idle_limit,
         opener,
+        stop: watch::channel(()).1,
+        held: Vec::new(),
         control: control.clone(),
         control_commands: Some(control_commands),
         compositor: Arc::new(FakeCompositor),

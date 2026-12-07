@@ -8,12 +8,15 @@ What changed in each keek release, for a person who uses it. The format follows 
 
 - Hover or click Checked in the Session Footer to see the running session's Verification Checklist, with the Check being checked marked.
 - Add the omarchy-keek Bar Widget to see open sessions in the Omarchy bar, spot a Help Request at a glance, and switch to the Agents Workspace and back.
+- Stop a running session, dismiss an ended card or cancel a waiting verification from the keek bar's session list, with omarchy-keek 0.2.
 - keek's notifications show the keek logo.
 - The Verifier can hand routine steps to a fast Decision Model, such as TypeSafe's Jev, and keek acts only when the model is confident.
 - Keep a Project signed in between sessions: list the paths to keep under `persist` in its Project Profile, then sign in once during a Takeover or use Import sign-in to copy cookies for chosen domains from your browser. `keek sign-ins forget <project>` deletes them, and keek deletes them after 30 days unused.
 
 ### Changed
 
+- Stop a session from the bar while it's opening to cancel setup without filing Evidence or counting an attempt.
+- When four sessions are running, a new verification waits for a place and opens as soon as one frees up, instead of being refused.
 - Switch sessions with Super+Ctrl+Alt+1 to Super+Ctrl+Alt+4, so Super+number keeps switching workspaces and the function row stays free. Remove the Super+1 to Super+4 snippet from your Hyprland config and add the new one from the viewer docs.
 
 ### Fixed

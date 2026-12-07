@@ -7,6 +7,7 @@ use clap::{Parser, Subcommand};
 use keek::clock::MonotonicClock;
 use keek::daemon::{self, Exit, IDLE_LIMIT_ENV};
 use keek::paths::Paths;
+use keek::session_cli::{self, SessionVerb};
 
 #[derive(Parser)]
 #[command(
@@ -42,6 +43,11 @@ enum Command {
     SignIns {
         #[command(subcommand)]
         command: SignInsCommand,
+    },
+    /// Stop or dismiss a session, or cancel a verification waiting for a place.
+    Session {
+        #[command(subcommand)]
+        verb: SessionVerb,
     },
 }
 
@@ -81,6 +87,22 @@ fn main() -> Result<std::process::ExitCode> {
                 .map(|()| std::process::ExitCode::SUCCESS)
         }
         Command::SignIns { command } => sign_ins(command),
+        Command::Session { verb } => {
+            let result = match Paths::from_env() {
+                Ok(paths) => {
+                    tokio::runtime::Runtime::new()?.block_on(session_cli::run(&paths, verb))
+                }
+                Err(error) => Err(error.to_string()),
+            };
+            Ok(match result {
+                Ok(()) => std::process::ExitCode::SUCCESS,
+                Err(line) => {
+                    let line = line.replace(['\n', '\r'], " ");
+                    eprintln!("{line}");
+                    std::process::ExitCode::FAILURE
+                }
+            })
+        }
         Command::Daemon => {
             let paths = daemon_logging()?;
             let runtime = tokio::runtime::Runtime::new()?;

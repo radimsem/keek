@@ -34,7 +34,11 @@ impl Actor {
         self.sample_takeover(state, &current).await;
         let mut keepalive = keepalive::timer();
         let span = loop {
-            tokio::select! {
+            tokio::select! { biased;
+                    reason = self.interrupted(&mut state.opener) => {
+                        self.end_reply(reply, &reason, refusal("The coding agent disconnected. Open a new Agent Session."));
+                        return Some(reason);
+                    }
                     span = &mut waiting => break match span {
                         Ok(span) => span,
                         Err(_) => { let _ = reply.send(refusal("The Agent Session ended while the Help Request waited. Open a new Agent Session.")); return Some(IncompleteReason::DesktopStopped); }
@@ -53,8 +57,6 @@ impl Actor {
                         }
                         state.deadline = tokio::time::Instant::now() + self.idle_limit;
                         return None;
-                    }
-                    () = self.opener_gone(&mut state.opener) => { let _ = reply.send(refusal("The coding agent disconnected. Open a new Agent Session.")); return Some(IncompleteReason::OpenerLeft);
                     }
                     () = &mut state.ended => { let _ = reply.send(refusal("The Agent Session ended while the Help Request waited. Open a new Agent Session.")); return Some(IncompleteReason::DesktopStopped); }
                     _ = keepalive.tick() => keepalive::keep_recording(state.driver.as_mut()).await,
@@ -76,7 +78,7 @@ impl Actor {
         {
             Ok(response) => response,
             Err(reason) => {
-                let _ = reply.send(refusal(reason.refusal()));
+                self.end_reply(reply, &reason, refusal(reason.refusal()));
                 return Some(reason);
             }
         };

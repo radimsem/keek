@@ -49,17 +49,25 @@ impl Inbox {
         checks
     }
     pub(super) fn refuse_all(&mut self, name: &SessionName) {
+        let message = format!("Agent Session {name} is closing. Open a new Agent Session.");
+        for reply in self.hold_all() {
+            let _ = reply.send(refusal(&message));
+        }
+    }
+    pub(super) fn hold_all(&mut self) -> Vec<oneshot::Sender<Response>> {
         self.requests.close();
         self.close.close();
-        let message = format!("Agent Session {name} is closing. Open a new Agent Session.");
-        for request in self.deferred.drain(..) {
-            let _ = request.into_reply().send(refusal(&message));
-        }
+        let mut held: Vec<_> = self
+            .deferred
+            .drain(..)
+            .map(ActorRequest::into_reply)
+            .collect();
         while let Ok(request) = self.requests.try_recv() {
-            let _ = request.into_reply().send(refusal(&message));
+            held.push(request.into_reply());
         }
         while let Ok(request) = self.close.try_recv() {
-            let _ = request.reply.send(refusal(&message));
+            held.push(request.reply);
         }
+        held
     }
 }

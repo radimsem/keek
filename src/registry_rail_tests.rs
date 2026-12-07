@@ -4,7 +4,7 @@ use crate::slots::Slot;
 use crate::viewer::{CardSpot, ShowTarget, SlotId, ViewerCommand};
 
 #[derive(Default)]
-struct RailViewer {
+pub(super) struct RailViewer {
     opened: Mutex<Vec<crate::viewer::SessionInfo>>,
     arranged: Mutex<Vec<Vec<(SlotId, CardSpot)>>>,
     stills: Mutex<Vec<(SlotId, PathBuf)>>,
@@ -28,7 +28,7 @@ impl crate::viewer::Viewer for RailViewer {
     }
 }
 
-fn rail_harness() -> (Harness, Arc<RailViewer>) {
+pub(super) fn rail_harness() -> (Harness, Arc<RailViewer>) {
     let mut h = Harness::new(4);
     let viewer = Arc::new(RailViewer::default());
     h.registry.dependencies.viewer = viewer.clone();
@@ -64,7 +64,7 @@ fn shown_at_focus() -> WindowSpot {
 }
 
 #[tokio::test]
-async fn four_sessions_fill_the_focus_slot_and_the_rail_and_a_fifth_is_refused() {
+async fn four_sessions_fill_the_focus_slot_and_the_rail() {
     let (mut h, viewer) = rail_harness();
     for name in ["one", "two", "three", "four"] {
         h.open(h.worktree(name)).await;
@@ -78,15 +78,6 @@ async fn four_sessions_fill_the_focus_slot_and_the_rail_and_a_fifth_is_refused()
             (SlotId(3), CardSpot::Rail(rail(2))),
         ]
     );
-    let response = h
-        .request(Request::OpenSession {
-            project: "app".into(),
-            worktree: h.worktree("five"),
-            goal: "goal".into(),
-            checks: vec![],
-        })
-        .await;
-    assert!(refused(response).contains("cap 4"));
 }
 
 #[tokio::test]
@@ -179,7 +170,7 @@ async fn a_shortcut_number_shows_the_session_with_that_number() {
 }
 
 /// Answers the host calls a Takeover makes, so the controller reaches the Takeover state.
-struct TakeoverHost(Runner);
+pub(super) struct TakeoverHost(pub(super) Runner);
 impl ProcessRunner for TakeoverHost {
     fn output<'a>(
         &'a self,

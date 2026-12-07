@@ -198,11 +198,15 @@ When the Agent Session used Saved Sign-ins, the Session Footer's Verdict detail 
 
 The Omarchy bar shows keek through a Bar Widget, which lives in its own repository, `radimsem/omarchy-keek` (plugin id `radimsem.keek`). Hyprland gives a named workspace a negative id, and the stock workspaces widget skips those, so the bar says nothing about the Agents Workspace without it. The widget needs Omarchy 4. keek never edits `shell.json`: the developer installs and enables the widget.
 
+The close button asks before it stops an opening or running session and stays available during a Takeover. For an opening session, it asks “Stop <project>?” and says “It hasn't started recording, so nothing is filed.” Confirming runs `keek session stop <n> --id <id>`. Closing an ended card runs `keek session dismiss <n> --id <id>` at once. Both commands use the number and session name from Bar State so a stale card cannot act on a session that took its place. Closing a waiting card runs `keek session cancel-wait <id>` with the waiting entry's numeric id.
+
+The three commands connect only to an already running daemon of the same build. They exit 0 on success or exit 1 with a single line on stderr that the widget shows on the card.
+
 The widget reads the Bar State, a file keek publishes at `$XDG_RUNTIME_DIR/keek/bar.json`, beside `daemon.sock`.
 
-- **When it exists.** The daemon rewrites it whenever a session opens, closes, changes focus or its snapshot changes (a new last Action, a Check mark, a state change, or the end of a session). So `detail`, `checks` and `in_focus` can differ between two writes while `state` stays the same. A session that ends keeps its entry, with `state` `ended` and its `verdict`, until the developer dismisses its card or a new session takes its place. Only then does the entry leave. Each write goes to a temporary file in the same folder and is renamed over the old one, so a reader never sees half a file.
-- **When it is gone.** The daemon removes it when the last entry has left, so an ended session that nobody dismissed keeps the file alive. It also removes it when it starts and when it stops. With no file, the widget shows nothing. After a daemon crash the file can stay until the next daemon starts, so the bar can show sessions that are gone. *(my call)*
-- **What is in it.** `version` and `sessions`, one entry per session on the Agents Workspace, ordered by `n`. It holds no Test Credential, no Action arguments beyond the line the rail card shows, and nothing from inside a Session Window.
+- **When it exists.** The daemon rewrites it whenever the waiting list changes or a session opens, closes, changes focus or its snapshot changes (a new last Action, a Check mark, a state change, or the end of a session). So `detail`, `checks` and `in_focus` can differ between two writes while `state` stays the same. A session that ends keeps its entry, with `state` `ended` and its `verdict`, until the developer dismisses its card or a new session takes its place. Only then does the entry leave. Each write goes to a temporary file in the same folder and is renamed over the old one, so a reader never sees half a file.
+- **When it is gone.** The daemon removes it once no session card or waiting open remains. It also removes it when it starts and when it stops. With no file, the widget shows nothing. After a daemon crash the file can stay until the next daemon starts, so the bar can show sessions that are gone. *(my call)*
+- **What is in it.** `version`, `sessions` and `waiting`. `sessions` has one entry per session on the Agents Workspace, ordered by `n`. It holds no Test Credential, no Action arguments beyond the line the rail card shows, and nothing from inside a Session Window.
 
 ```json
 {
@@ -210,6 +214,7 @@ The widget reads the Bar State, a file keek publishes at `$XDG_RUNTIME_DIR/keek/
   "sessions": [
     {
       "n": 1,
+      "id": "myapp_09-14-03",
       "project": "myapp",
       "branch": "fix/17-login",
       "color": "#4ccce0",
@@ -220,6 +225,14 @@ The widget reads the Bar State, a file keek publishes at `$XDG_RUNTIME_DIR/keek/
       "checks": "pp-",
       "in_focus": true
     }
+  ],
+  "waiting": [
+    {
+      "id": 3,
+      "project": "reports",
+      "branch": null,
+      "waiting_since": "2026-11-26T09:16:25Z"
+    }
   ]
 }
 ```
@@ -227,14 +240,23 @@ The widget reads the Bar State, a file keek publishes at `$XDG_RUNTIME_DIR/keek/
 | Field | Meaning |
 |---|---|
 | `n` | The session's number, the one its Super+Ctrl+Alt key and `keek-show <n>` use. A new session can reuse a freed number, so `n` order isn't always opening order. |
+| `id` | The session's name, which `keek session stop` and `keek session dismiss` take as `--id`. |
 | `project`, `branch` | The Project name and the worktree's git branch. `branch` is `null` when keek can't read one. |
 | `color` | The session's cursor colour as a hex string. |
 | `opened_at` | When the session opened, in UTC (RFC 3339). |
-| `state` | `working`, `needs_you` (a Help Request is open), `takeover`, `takeover_paused` or `ended`. |
+| `state` | `opening` (setting up, nothing recorded yet), `working`, `needs_you` (a Help Request is open), `takeover`, `takeover_paused` or `ended`. |
 | `verdict` | `null` until the session ends, then `pass`, `needs_fixes`, `partly_verified` or `incomplete`. |
 | `detail` | The rail card's state line without an age: the last Action's words, the Help Request reason or the Verdict. It is empty during a Takeover. A widget shows elapsed time itself, from `opened_at`. |
 | `checks` | One letter per Check in checklist order: `p` passed, `f` failed, `s` skipped, `-` unmarked. |
 | `in_focus` | Whether the session is in the focus slot. |
+
+`waiting` lists opens in admission order and is `[]` when the queue is empty.
+
+| Field | Meaning |
+|---|---|
+| `id` | The numeric identifier of the waiting open, which `keek session cancel-wait` takes as its argument. |
+| `project`, `branch` | The Project name and the worktree's git branch. `branch` is `null` on a detached HEAD. |
+| `waiting_since` | When the open started waiting, in UTC (RFC 3339). |
 
 `version` is the contract between keek and the widget, which release separately. A widget that meets a `version` it doesn't know hides itself rather than guess. *(my call)*
 

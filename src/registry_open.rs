@@ -6,6 +6,10 @@ use crate::sign_ins::{
     words::{VERIFIER_NOTICE, copy_notice, other_repository_notice},
 };
 use crate::window_seat::WindowSeat;
+use std::path::Path;
+
+const EVICTED_CARD_LIMIT: usize = 16;
+
 /// What the connection that sent an open_session offers the open.
 pub(super) struct Caller {
     pub(super) opener: Option<watch::Receiver<()>>,
@@ -22,18 +26,10 @@ impl Registry {
         caller: Caller,
     ) {
         let Caller { mut opener, events } = caller;
-        let refusal = match self.lifecycle {
-            Lifecycle::ShuttingDown => {
-                Some("keek is ShuttingDown. Start keek again to open an Agent Session.".to_owned())
-            }
-            Lifecycle::Running if self.len() >= self.dependencies.cap => Some(format!(
-                "Agent Session cap {} reached. Close an open Agent Session first.",
-                self.dependencies.cap
-            )),
-            Lifecycle::Running => None,
-        };
-        if let Some(message) = refusal {
-            let _ = reply.send(Response::Refused { message });
+        if matches!(self.lifecycle, Lifecycle::ShuttingDown) {
+            let _ = reply.send(Response::Refused {
+                message: "keek is ShuttingDown. Start keek again to open an Agent Session.".into(),
+            });
             return;
         }
         let host = self.dependencies.host.clone();
@@ -87,7 +83,35 @@ impl Registry {
             Prepared { result, reply, opener }
         });
     }
-    pub(super) async fn claim(
+    pub(super) async fn open_now(
+        &mut self,
+        opening: Opening,
+        opener: Option<watch::Receiver<()>>,
+        reply: oneshot::Sender<Response>,
+    ) {
+        match self.claim(opening, opener).await {
+            Ok((actor, mailbox)) => {
+                let span = tracing::info_span!("session", session = %actor.name);
+                self.tasks.spawn(tracing::Instrument::instrument(
+                    actor.run(mailbox, reply),
+                    span,
+                ));
+            }
+            Err(error) => {
+                let _ = reply.send(Response::Refused {
+                    message: error.to_string(),
+                });
+            }
+        }
+    }
+
+    pub(super) fn worktree_is_open(&self, worktree: &Path) -> bool {
+        self.sessions
+            .values()
+            .any(|entry| entry.worktree == worktree)
+    }
+
+    async fn claim(
         &mut self,
         opening: Opening,
         opener: Option<watch::Receiver<()>>,
@@ -114,15 +138,8 @@ impl Registry {
                 ));
             }
         }
-        if self
-            .sessions
-            .values()
-            .any(|entry| entry.worktree == worktree)
-        {
-            return Err(SessionError::Refused(format!(
-                "An Agent Session is already open for {}. Close it first.",
-                worktree.display()
-            )));
+        if self.worktree_is_open(&worktree) {
+            return Err(already_open(&worktree));
         }
         let arrival = self.places.vacancy().ok_or_else(occupied)?;
         let workspace = self
@@ -202,6 +219,7 @@ impl Registry {
             .sessions
             .keys()
             .chain(self.cards.keys())
+            .chain(self.evicted_cards.iter().map(|card| &card.name))
             .map(ToString::to_string)
             .collect();
         let name = tokio::task::spawn_blocking(move || {
@@ -271,7 +289,8 @@ impl Registry {
             reminded: false,
             last_action: None,
         });
-        // Set when a close is queued, before the actor can report it, and cleared if the actor refuses it.
+        // Set when a close is queued or a stop is accepted, before the actor can report it.
+        // A refused close clears the flag.
         let closing = Arc::new(AtomicBool::new(false));
         let Some(arrival) = self.places.arrive(name.clone()) else {
             journal.remove().await;
@@ -280,7 +299,15 @@ impl Registry {
         if let Some(victim) = arrival.replaced
             && let Some(card) = self.cards.remove(&victim)
         {
+            if self.evicted_cards.len() == EVICTED_CARD_LIMIT {
+                self.evicted_cards.pop_front();
+            }
             self.close_card(&victim, card.slot, card.frame).await;
+            self.evicted_cards.push_back(EvictedCard {
+                name: victim,
+                end: card.end,
+                folder: card.folder,
+            });
         }
         self.workspace = Some(workspace);
         self.dependencies
@@ -302,6 +329,7 @@ impl Registry {
             )
             .await;
         let (control, control_commands) = crate::session::control::Control::new();
+        let (stop, stop_receiver) = watch::channel(());
         self.sessions.insert(
             name.clone(),
             Entry {
@@ -311,6 +339,8 @@ impl Registry {
                 control: control.clone(),
                 slot,
                 closing: Arc::clone(&closing),
+                stop,
+                held: None,
                 worktree: worktree.clone(),
                 mailbox: sender,
                 close,
@@ -329,6 +359,8 @@ impl Registry {
                 journal: Some(journal),
                 idle_limit: self.dependencies.session_idle_limit,
                 opener,
+                stop: stop_receiver,
+                held: Vec::new(),
                 control,
                 control_commands: Some(control_commands),
                 compositor: self.dependencies.compositor.clone(),
@@ -360,6 +392,13 @@ impl Registry {
             Inbox::new(receiver, close_receiver),
         ))
     }
+}
+
+pub(super) fn already_open(worktree: &Path) -> SessionError {
+    SessionError::Refused(format!(
+        "An Agent Session is already open for {}. Close it first.",
+        worktree.display()
+    ))
 }
 
 fn occupied() -> SessionError {

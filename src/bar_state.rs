@@ -1,9 +1,10 @@
 use crate::{
     checklist::{Mark, SessionEnd, Verdict},
-    ipc::{ControlState, SessionSnapshot, SessionState, TakeoverPhase},
+    ipc::{ControlState, SessionSnapshot, SessionState, TakeoverPhase, WaitId},
+    session_folder::SessionName,
     timeline::CheckOutcome,
     viewer::{
-        SessionInfo,
+        SessionInfo, WaitingInfo,
         footer_view::{SessionColour, action_words},
         rail_view::{ShowKeys, for_rail},
     },
@@ -42,11 +43,30 @@ pub enum BarStateError {
 pub struct BarState {
     pub version: u32,
     pub sessions: Vec<BarSession>,
+    pub waiting: Vec<BarWaiting>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct BarWaiting {
+    pub id: WaitId,
+    pub project: String,
+    pub branch: Option<String>,
+    pub waiting_since: DateTime<Utc>,
+}
+
+pub(crate) fn bar_waiting(info: &WaitingInfo) -> BarWaiting {
+    BarWaiting {
+        id: info.id,
+        project: info.project.clone(),
+        branch: info.branch.clone(),
+        waiting_since: info.since,
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct BarSession {
     pub n: usize,
+    pub id: SessionName,
     pub project: String,
     pub branch: Option<String>,
     pub color: &'static str,
@@ -61,6 +81,7 @@ pub struct BarSession {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum BarSessionState {
+    Opening,
     Working,
     NeedsYou,
     Takeover,
@@ -85,10 +106,10 @@ pub fn bar_session(
 ) -> BarSession {
     let (state, verdict) = match &snapshot.state {
         SessionState::Ended(ended) => (BarSessionState::Ended, Some(verdict(&ended.end))),
-        SessionState::Opening
-        | SessionState::Open
-        | SessionState::Closing
-        | SessionState::Rendering { .. } => (control_state(&snapshot.control), None),
+        SessionState::Opening => (BarSessionState::Opening, None),
+        SessionState::Open | SessionState::Closing | SessionState::Rendering { .. } => {
+            (control_state(&snapshot.control), None)
+        }
     };
     // bar.json is rewritten only on events, so `detail` carries no age that would go stale.
     let rail_line = || for_rail(info, snapshot, now, None, false, ShowKeys::default()).line;
@@ -116,7 +137,8 @@ pub fn bar_session(
             | ControlState::Verifier
             | ControlState::Takeover { .. }
             | ControlState::HandBack { .. },
-            BarSessionState::Working
+            BarSessionState::Opening
+            | BarSessionState::Working
             | BarSessionState::NeedsYou
             | BarSessionState::Takeover
             | BarSessionState::TakeoverPaused
@@ -125,6 +147,7 @@ pub fn bar_session(
     };
     BarSession {
         n: info.slot.0 + 1,
+        id: info.name.clone(),
         project: info.project.clone(),
         branch: info.branch.clone(),
         color: SessionColour::for_slot(info.slot).color(),

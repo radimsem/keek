@@ -114,7 +114,10 @@ pub(crate) async fn serve(
                 return Ok(Exit::Terminated);
             }
             Some(command) = commands.recv() => registry.control(command).await,
-            _ = stills.tick() => registry.take_stills(),
+            _ = stills.tick() => {
+                registry.take_stills();
+                registry.tick_waiting().await;
+            },
             accepted = listener.accept() => {
                 match accepted {
                     Ok((stream, _)) => { connections.spawn(serve_client(stream, request_sender.clone())); }

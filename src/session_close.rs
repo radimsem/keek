@@ -83,7 +83,7 @@ impl Actor {
         ready
     }
     pub(super) async fn finish_close(
-        self,
+        mut self,
         state: &mut LoopState,
         inbox: &mut Inbox,
         controller_task: &mut Option<tokio::task::JoinHandle<()>>,
@@ -107,6 +107,7 @@ impl Actor {
             response: self.mask_reply(response),
             name: self.name,
             reply: Some(close.reply),
+            held: self.held,
         }
     }
 }
