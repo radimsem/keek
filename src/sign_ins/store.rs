@@ -47,6 +47,12 @@ pub struct ProjectSignIns {
     path: PathBuf,
 }
 
+#[derive(Debug, PartialEq, Eq)]
+pub enum Claim {
+    Bound,
+    OtherRepository(Repository),
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum StoreError {
     #[error(
@@ -101,15 +107,19 @@ impl ProjectSignIns {
         repository: &Repository,
         persist: &[PersistPath],
         now: DateTime<Utc>,
-    ) -> Result<(), StoreError> {
+    ) -> Result<Claim, StoreError> {
         if persist.is_empty() {
-            return Ok(());
+            return Ok(Claim::Bound);
         }
         let record = self.record_for_use(repository, now)?;
+        if &record.repository != repository {
+            return Ok(Claim::OtherRepository(record.repository));
+        }
         for path in persist {
             create_private_dir(&self.kept(path))?;
         }
-        self.write_record(&record)
+        self.write_record(&record)?;
+        Ok(Claim::Bound)
     }
 
     pub fn add_domains(

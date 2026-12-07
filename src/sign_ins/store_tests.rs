@@ -1,5 +1,5 @@
 use crate::project::PersistPath;
-use crate::sign_ins::{Domain, ProjectSignIns, Repository, expire};
+use crate::sign_ins::{Claim, Domain, ProjectSignIns, Repository, expire};
 use chrono::{DateTime, TimeDelta, Utc};
 use std::collections::BTreeSet;
 use std::fs::{self, File};
@@ -81,6 +81,33 @@ fn a_later_open_moves_last_use_and_keeps_the_recorded_repository_and_domains() {
             .collect::<Vec<_>>(),
         ["claude.ai"]
     );
+}
+
+#[test]
+fn a_folder_filled_from_another_repository_is_not_claimed_and_keeps_its_record() {
+    let root = tempfile::tempdir().unwrap();
+    let folder = ProjectSignIns::new(root.path(), &"claude-desktop".parse().unwrap());
+    let repository = repo("https://example.test/app.git");
+    let other = repo("https://example.test/other.git");
+    assert_eq!(
+        folder
+            .prepare(&repository, &paths(&[".config/chromium"]), at(0))
+            .unwrap(),
+        Claim::Bound
+    );
+    let record_path = folder.path().join("sign-ins.json");
+    let original = fs::read(&record_path).unwrap();
+
+    assert_eq!(
+        folder
+            .prepare(&other, &paths(&[".local/share/keyrings"]), at(3))
+            .unwrap(),
+        Claim::OtherRepository(repository)
+    );
+
+    assert_eq!(fs::read(record_path).unwrap(), original);
+    assert_eq!(folder.record().unwrap().unwrap().last_used, at(0));
+    assert!(!folder.kept(&p(".local/share/keyrings")).exists());
 }
 
 #[test]

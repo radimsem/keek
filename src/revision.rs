@@ -15,7 +15,7 @@ pub(crate) const GIT_WITHOUT_REPOSITORY_PROGRAMS: [&str; 5] = [
     "-c",
     "core.hooksPath=/dev/null",
 ];
-async fn git(
+pub(crate) async fn git(
     runner: &dyn crate::process::ProcessRunner,
     path: &Path,
     args: &[&str],
