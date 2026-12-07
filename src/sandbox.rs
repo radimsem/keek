@@ -112,6 +112,7 @@ impl SandboxSpec {
         for (name, content) in [
             ("init.sh", include_str!("../assets/nested/init.sh")),
             ("session.sh", include_str!("../assets/nested/session.sh")),
+            ("keyring.sh", include_str!("../assets/nested/keyring.sh")),
             (
                 "clipboard.sh",
                 include_str!("../assets/nested/clipboard.sh"),
