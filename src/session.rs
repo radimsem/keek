@@ -194,6 +194,7 @@ impl Actor {
             | Response::Prepared(_)
             | Response::WatchEnded
             | Response::ShuttingDown
+            | Response::Accepted
             | Response::ShutdownRefused { .. } => response,
         }
     }

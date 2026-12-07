@@ -1,6 +1,6 @@
 use anyhow::Result;
 use keek::ipc::{
-    Connection, DaemonStatus, Event, Message, Request, RequestId, Response, SessionState,
+    Connection, DaemonStatus, Event, Message, Request, RequestId, Response, SessionState, WaitId,
 };
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, duplex};
 
@@ -63,6 +63,14 @@ fn every_message() -> Result<Vec<Message>> {
         Message::Request {
             id,
             request: Request::Shutdown,
+        },
+        Message::Request {
+            id,
+            request: Request::CancelWait { id: WaitId(42) },
+        },
+        Message::Response {
+            id,
+            response: Response::Accepted,
         },
         Message::Request {
             id,

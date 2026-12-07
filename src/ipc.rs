@@ -101,6 +101,9 @@ pub enum Request {
         project: String,
         worktree: PathBuf,
     },
+    CancelWait {
+        id: WaitId,
+    },
     /// Asks the daemon to exit. It refuses while an Agent Session is open.
     Shutdown,
 }
@@ -140,6 +143,7 @@ pub enum Response {
         credentials: Option<crate::project::CopiedCredentials>,
     },
     Prepared(PreparedProject),
+    Accepted,
 }
 
 /// What a `prepare_project` built and how a brief `start` went, with log tails masked.

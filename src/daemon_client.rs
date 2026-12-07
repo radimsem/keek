@@ -257,6 +257,7 @@ where
             | Response::Refused { .. }
             | Response::ProfileWritten { .. }
             | Response::Prepared(_)
+            | Response::Accepted
             | Response::WatchEnded),
         ) => Err(RequestError::Unexpected(format!("{other:?}")).into()),
         Err(error) => Err(error.into()),
@@ -457,6 +458,7 @@ impl DaemonClient {
             | Response::Refused { .. }
             | Response::ProfileWritten { .. }
             | Response::Prepared(_)
+            | Response::Accepted
             | Response::WatchEnded) => Err(RequestError::Unexpected(format!("{other:?}"))),
         }
     }

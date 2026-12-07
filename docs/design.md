@@ -134,6 +134,8 @@ The host MCP server exposes these to the Verifier. MCP calls carry no caller ide
 
   If the client sent a progress token, keek reports how many places are in use and how long the open has waited, first when it joins the queue and then every 10 seconds. If the open is still waiting after 30 minutes, keek refuses it and suggests closing a session from the keek bar or trying again later.
 
+  A developer cancellation removes the waiting open from Bar State. `open_session` returns “The developer cancelled this verification from the keek bar. Don't open it again; report that the change was not verified.”
+
   Once a place is available, keek:
   1. builds or reuses the Project Layer
   2. starts the sandbox and nested Hyprland in a free place, the focus slot first

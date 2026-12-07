@@ -391,6 +391,9 @@ impl Registry {
             Request::PrepareProject { project, worktree } => {
                 self.prepare_project(project, worktree, reply, opening::Caller { opener, events })
             }
+            Request::CancelWait { id } => {
+                let _ = reply.send(self.cancel_wait(id).await);
+            }
             Request::Shutdown => {
                 let response = self.shutdown();
                 let _ = reply.send(response);

@@ -63,6 +63,7 @@ fn can_wait(request: &Request) -> bool {
         | Request::MarkCheck { .. }
         | Request::WatchSession { .. }
         | Request::SetProjectProfile { .. }
+        | Request::CancelWait { .. }
         | Request::Shutdown => false,
     }
 }
@@ -180,6 +181,7 @@ impl ServerHandler for KeekServer {
             Response::Tools(_)
             | Response::WatchEnded
             | Response::ShuttingDown
+            | Response::Accepted
             | Response::ShutdownRefused { .. } => {
                 tool_error("Unexpected daemon response. Restart the keek MCP server.")
             }

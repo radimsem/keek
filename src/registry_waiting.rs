@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 
 pub(super) const WAIT_LIMIT: Duration = Duration::from_secs(30 * 60);
 pub(super) const PROGRESS_EVERY: Duration = Duration::from_secs(10);
+pub(super) const DEVELOPER_CANCELLED: &str = "The developer cancelled this verification from the keek bar. Don't open it again; report that the change was not verified.";
 
 pub(super) struct Waiter {
     id: WaitId,
@@ -102,6 +103,25 @@ impl Registry {
         if self.waiting.len() != before {
             self.publish_waiting().await;
         }
+    }
+
+    pub(super) async fn cancel_wait(&mut self, id: WaitId) -> Response {
+        let Some(waiter) = self
+            .waiting
+            .iter()
+            .position(|waiter| waiter.id == id)
+            .and_then(|index| self.waiting.remove(index))
+        else {
+            return Response::Refused {
+                message: format!("No verification is waiting as {id}. It may have opened already."),
+            };
+        };
+
+        let _ = waiter.reply.send(Response::Refused {
+            message: DEVELOPER_CANCELLED.into(),
+        });
+        self.publish_waiting().await;
+        Response::Accepted
     }
 
     pub async fn tick_waiting(&mut self) {

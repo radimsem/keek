@@ -1,5 +1,7 @@
 use super::super::waiting::{no_place_refusal, waiting_progress};
 use super::*;
+use crate::ipc::{SessionSnapshot, WaitId};
+use crate::viewer::{SessionInfo, SlotId, Viewer, ViewerFuture, WaitingInfo};
 use std::time::{Duration, Instant};
 
 struct ManualClock(Mutex<Instant>);
@@ -152,6 +154,67 @@ async fn a_cancelled_waiting_open_leaves_the_queue() {
     h.registry.tick_waiting().await;
 
     assert!(h.registry.waiting.is_empty());
+}
+
+#[derive(Default)]
+struct WaitingViewer(Mutex<Vec<WaitingInfo>>);
+
+impl Viewer for WaitingViewer {
+    fn opened(&self, _: SessionInfo, _: watch::Receiver<SessionSnapshot>) -> ViewerFuture<'_> {
+        Box::pin(async {})
+    }
+
+    fn closed(&self, _: SlotId) -> ViewerFuture<'_> {
+        Box::pin(async {})
+    }
+
+    fn waiting(&self, waiting: Vec<WaitingInfo>) -> ViewerFuture<'_> {
+        Box::pin(async move { *self.0.lock().unwrap() = waiting })
+    }
+}
+
+#[tokio::test]
+async fn cancelling_a_wait_from_the_bar_tells_the_agent_not_to_retry() {
+    let mut h = Harness::new(4);
+    let viewer = Arc::new(WaitingViewer::default());
+    h.registry.dependencies.viewer = viewer.clone();
+    fill_places(&mut h).await;
+    let fifth = h.worktree("fifth");
+    let sixth = h.worktree("sixth");
+    let mut first = wait(&mut h, fifth, None).await;
+    let mut cancelled = wait(&mut h, sixth, None).await;
+    let (first_id, id) = {
+        let waiting = viewer.0.lock().unwrap();
+        (waiting[0].id, waiting[1].id)
+    };
+
+    assert_eq!(
+        h.request(Request::CancelWait { id }).await,
+        Response::Accepted
+    );
+    assert_eq!(
+        refused(cancelled.try_recv().unwrap()),
+        "The developer cancelled this verification from the keek bar. Don't open it again; report that the change was not verified."
+    );
+    assert_pending(&mut first);
+    assert_eq!(h.registry.waiting.len(), 1);
+    let published_ids: Vec<_> = viewer
+        .0
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|waiter| waiter.id)
+        .collect();
+    assert_eq!(published_ids, [first_id]);
+}
+
+#[tokio::test]
+async fn cancelling_an_unknown_wait_is_refused() {
+    let mut h = Harness::new(4);
+    assert_eq!(
+        refused(h.request(Request::CancelWait { id: WaitId(99) }).await),
+        "No verification is waiting as 99. It may have opened already."
+    );
 }
 
 #[tokio::test]
