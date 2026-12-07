@@ -26,6 +26,7 @@ What changed in each keek release, for a person who uses it. The format follows 
 - A session whose recording fails to stop cleanly keeps its Verdict when the video still plays, instead of being filed as Incomplete. keek's log names the session on every recording warning.
 - A link the app opens, such as Sign in with Google, now opens in your default browser when the session has it, otherwise Chromium or Firefox, instead of whichever app the system listed first for https.
 - keek no longer crashes, ending every open session, when the pointer moves onto Checked in the Session Footer or onto a rail card.
+- Agent Sessions no longer stop at a password prompt for a new keyring. Apps and browsers in the session save secrets without asking.
 
 ## 0.2.0 - 2026-11-24
 
