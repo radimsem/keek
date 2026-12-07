@@ -142,6 +142,8 @@ The host MCP server exposes these to the Verifier. MCP calls carry no caller ide
   3. injects Test Credentials and starts the App Under Test
   4. starts recording and the Session Timeline
 
+  If the developer stops the session from the bar while it is opening, keek cancels setup and releases its place and any Saved Sign-ins claim. It files no Evidence and counts no attempt. `open_session` returns “The developer stopped this Agent Session before it opened. Nothing was recorded.”
+
   While it runs it sends a progress notification with a message at each phase (Building Project Layer, Starting desktop, Starting App Under Test), when the client sent a progress token, and Installing toolchains inside the first phase when the Project Profile pins one. During an install it also sends the newest finished line of `install.log`, prefixed `install: `, at most every 10 seconds, cut to 200 characters and masked like any result. Claude Code aborts a local MCP call after 30 minutes with no response or progress, and a cold install can take 20 minutes.
 
   It returns once the desktop is ready, with the session's name (`myapp_14-03-22`), each Check's id and text, the names of its Test Credentials, the Test File names in `files`, and `more_files`, the count left off a list longer than 100. It refuses a Project with no Project Profile, naming the `keek-setup` skill and telling a Verifier to report back to the coding agent, and warns when the Project has no Test Credentials, which is how a misspelled name shows up.

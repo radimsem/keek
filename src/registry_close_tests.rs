@@ -3,8 +3,12 @@ use super::{
     *,
 };
 use crate::ipc::ControlState;
+use crate::session::{Mounts, OpenDriverFuture, Opening};
+use crate::sign_ins::SignInsRole;
 use crate::viewer::ViewerCommand;
 use std::time::Duration;
+use std::{future::Future, pin::Pin};
+use tokio::sync::Notify;
 
 fn videos(h: &Harness) -> PathBuf {
     h.directory.path().join("videos/keek/app/2026-01-15")
@@ -77,6 +81,134 @@ async fn wait_for_control(
     })
     .await
     .expect("the session did not reach the expected control state");
+}
+
+#[derive(Default)]
+struct InstallGate {
+    entered: Notify,
+    release: Notify,
+}
+
+struct InstallingFactory {
+    gate: Arc<InstallGate>,
+    factory: Arc<dyn DriverFactory>,
+}
+
+impl DriverFactory for InstallingFactory {
+    fn prepare<'a>(
+        &'a self,
+        folder: &'a SessionFolder,
+        opening: &'a Opening,
+    ) -> Pin<Box<dyn Future<Output = Result<Mounts, SessionError>> + Send + 'a>> {
+        Box::pin(async move {
+            self.gate.entered.notify_one();
+            self.gate.release.notified().await;
+            self.factory.prepare(folder, opening).await
+        })
+    }
+
+    fn open<'a>(
+        &'a self,
+        folder: &'a SessionFolder,
+        opening: &'a Opening,
+        mounts: &'a Mounts,
+    ) -> OpenDriverFuture<'a> {
+        self.factory.open(folder, opening, mounts)
+    }
+}
+
+async fn start_install(
+    h: &mut Harness,
+) -> (SessionName, oneshot::Receiver<Response>, Arc<InstallGate>) {
+    let gate = Arc::new(InstallGate::default());
+    h.registry.dependencies.factory = Arc::new(InstallingFactory {
+        gate: gate.clone(),
+        factory: h.registry.dependencies.factory.clone(),
+    });
+    let worktree = h.worktree("a");
+    let answer = send(
+        h,
+        Request::OpenSession {
+            project: "app".into(),
+            worktree,
+            goal: "goal".into(),
+            checks: vec!["check".into()],
+        },
+    )
+    .await;
+    let prepared = h.registry.preparing.join_next().await.unwrap().unwrap();
+    h.registry.prepared(prepared).await;
+    tokio::time::timeout(Duration::from_secs(5), gate.entered.notified())
+        .await
+        .expect("the install did not start");
+    let name = h.registry.sessions.keys().next().unwrap().clone();
+    (name, answer, gate)
+}
+
+#[tokio::test]
+async fn stopping_a_session_while_its_install_runs_files_nothing() {
+    let (mut h, _) = rail_harness();
+    let (name, answer, _gate) = start_install(&mut h).await;
+    assert_eq!(stop(&mut h, 1, &name).await, Response::Accepted);
+    finish(&mut h).await;
+    assert_eq!(
+        refused(answer.await.unwrap()),
+        "The developer stopped this Agent Session before it opened. Nothing was recorded."
+    );
+    assert!(!h.directory.path().join("videos/keek/app").exists());
+    assert!(
+        !h.registry
+            .dependencies
+            .sessions_dir
+            .join(name.to_string())
+            .exists()
+    );
+    assert!(
+        std::fs::read_dir(&h.registry.dependencies.journals_dir)
+            .unwrap()
+            .next()
+            .is_none()
+    );
+    assert!(h.registry.is_empty());
+    assert!(h.registry.cards.is_empty());
+}
+
+#[tokio::test]
+async fn stopping_a_session_while_opening_releases_its_saved_sign_ins_writer_claim() {
+    let mut h = Harness::new(2);
+    std::fs::write(
+        h.directory.path().join("config/app.toml"),
+        "start = \"true\"\npersist = [\".config/chromium\"]\n",
+    )
+    .unwrap();
+    let factory = h.registry.dependencies.factory.clone();
+    let (name, answer, gate) = start_install(&mut h).await;
+    assert_eq!(
+        h.registry.sessions[&name].sign_ins.as_ref().unwrap().role,
+        SignInsRole::Writer,
+    );
+    let lock = h
+        .directory
+        .path()
+        .join("sign-ins/app/home/.config/chromium/SingletonLock");
+    std::os::unix::fs::symlink("keek-12", &lock).unwrap();
+
+    assert_eq!(stop(&mut h, 1, &name).await, Response::Accepted);
+    gate.release.notify_one();
+    finish(&mut h).await;
+    assert!(lock.symlink_metadata().is_err());
+
+    h.registry.dependencies.factory = factory;
+    let next = h.open(h.worktree("another-worktree/a")).await;
+    assert_eq!(
+        *h.controls.roles.lock().unwrap(),
+        [Some(SignInsRole::Writer)]
+    );
+    assert_eq!(
+        refused(answer.await.unwrap()),
+        "The developer stopped this Agent Session before it opened. Nothing was recorded."
+    );
+    h.finish(next).await;
 }
 
 #[tokio::test]
