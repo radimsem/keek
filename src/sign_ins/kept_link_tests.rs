@@ -1,5 +1,5 @@
 use super::Browser;
-use super::import::ImportRequest;
+use super::import::{ImportContext, ImportError, ImportRequest, refuse_running};
 use super::import_tests::{request, run};
 use super::in_use::tests::set_lock;
 use super::stores_tests::firefox_store;
@@ -74,6 +74,38 @@ async fn a_running_firefox_on_a_nested_chosen_profile_blocks_the_import() {
         "Close Firefox in this session to import. Take control to close it."
     );
     assert!(!profile.join("cookies.sqlite").exists());
+}
+
+#[test]
+fn the_shared_running_check_sees_firefox_on_a_nested_chosen_profile() {
+    let dir = tempfile::tempdir().unwrap();
+    let (request, kept) = firefox_request(
+        dir.path(),
+        "[Profile0]\nName=a\nIsRelative=1\nPath=Profiles/a.default\nDefault=1\n",
+    );
+    let profile = kept.join("Profiles/a.default");
+    fs::create_dir_all(&profile).unwrap();
+    let parentlock = File::create(profile.join(".parentlock")).unwrap();
+    let check = || {
+        refuse_running(
+            &kept,
+            &request.persist[0],
+            Browser::Firefox,
+            ImportContext::Cli,
+            "app",
+        )
+    };
+    assert!(check().is_ok());
+
+    set_lock(&parentlock, libc::F_WRLCK as libc::c_short);
+
+    assert!(matches!(
+        check(),
+        Err(ImportError::BrowserRunning {
+            browser: Browser::Firefox,
+            ..
+        })
+    ));
 }
 
 #[tokio::test]

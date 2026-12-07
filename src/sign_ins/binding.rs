@@ -1,4 +1,6 @@
-use super::{Browser, Claim, ProjectSignIns, Repository, store::StoreError, words::list};
+use super::host::BROWSERS;
+use super::in_use::remove_chromium_singletons;
+use super::{Browser, Claim, Family, ProjectSignIns, Repository, store::StoreError, words::list};
 use crate::project::PersistPath;
 use crate::session_folder::SessionName;
 use chrono::{DateTime, Utc};
@@ -30,6 +32,30 @@ impl SessionSignIns {
         })
     }
 
+    /// Removes the lock files a killed Chromium left in the Writer's kept profiles, so neither
+    /// import nor the next sandbox Chromium takes them for a running one. A Copy session never
+    /// touches the kept folder. Blocking.
+    pub fn clear_chromium_locks(&self) {
+        match self.role {
+            SignInsRole::Copy => {}
+            SignInsRole::Writer => {
+                let roots = BROWSERS
+                    .into_iter()
+                    .filter(|browser| browser.family() == Family::Chromium)
+                    .filter_map(|browser| browser.kept_root(&self.persist));
+                for root in roots {
+                    if let Err(error) = self.folder.refuse_links(&root) {
+                        tracing::warn!(%error, "left Chromium's lock files in place");
+                        continue;
+                    }
+                    if let Err(error) = remove_chromium_singletons(&self.folder.kept(&root)) {
+                        tracing::warn!(%error, path = %root, "could not remove Chromium's lock files");
+                    }
+                }
+            }
+        }
+    }
+
     pub fn paths_subject(&self) -> String {
         list(
             &self
@@ -56,16 +82,21 @@ pub fn for_session(
 ) -> Result<SessionOutcome, StoreError> {
     let folder = ProjectSignIns::new(root, project);
     match folder.prepare(repository, persist, now)? {
-        Claim::Bound => Ok(SessionOutcome::Bound(SessionSignIns {
-            folder,
-            persist: persist.to_vec(),
-            role: if writer_running {
-                SignInsRole::Copy
-            } else {
-                SignInsRole::Writer
-            },
-            repository: repository.clone(),
-        })),
+        Claim::Bound => {
+            let sign_ins = SessionSignIns {
+                folder,
+                persist: persist.to_vec(),
+                role: if writer_running {
+                    SignInsRole::Copy
+                } else {
+                    SignInsRole::Writer
+                },
+                repository: repository.clone(),
+            };
+            // Covers a keek that crashed before its Writer finished.
+            sign_ins.clear_chromium_locks();
+            Ok(SessionOutcome::Bound(sign_ins))
+        }
         Claim::OtherRepository(repository) => Ok(SessionOutcome::OtherRepository(repository)),
     }
 }

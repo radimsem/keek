@@ -10,7 +10,7 @@ use crate::session::{
     SessionError, choose_name,
 };
 use crate::session_folder::{SessionFolder, SessionName};
-use crate::sign_ins::{Repository, SignInsRole};
+use crate::sign_ins::{Repository, SessionSignIns, SignInsRole};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -43,7 +43,7 @@ struct EndedCard {
 }
 struct Entry {
     project: String,
-    sign_ins: Option<SignInsRole>,
+    sign_ins: Option<SessionSignIns>,
     card: CardDisposition,
     control: crate::session::control::Control,
     slot: crate::viewer::SlotId,
@@ -214,6 +214,12 @@ impl Registry {
                 }
             } else {
                 self.leave_card(&finished.name, entry.slot, None).await;
+            }
+            if let Some(sign_ins) = entry.sign_ins
+                && let Err(error) =
+                    tokio::task::spawn_blocking(move || sign_ins.clear_chromium_locks()).await
+            {
+                tracing::warn!(%error, "could not finish removing Chromium's lock files");
             }
         }
         let tree = crate::session_project::tree_path(&self.dependencies.trees, &finished.name);

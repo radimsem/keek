@@ -1,12 +1,10 @@
 use super::SessionInfo;
 use super::footer_view::SessionColour;
 use super::sign_in_picker_view::{self, BrowserRow, PickerState, ProfileList, imported_words};
+use crate::sign_ins::Domain;
 use crate::sign_ins::availability::{ImportEntry, ImportTarget};
 use crate::sign_ins::host::{HostProfile, host_profiles};
-use crate::sign_ins::import::ImportContext;
-use crate::sign_ins::import::{ImportError, ImportRequest, import, list_domains};
-use crate::sign_ins::in_use::browser_running;
-use crate::sign_ins::{Browser, Domain};
+use crate::sign_ins::import::{ImportError, ImportRequest, import, list_domains, refuse_running};
 use gtk4::{self as gtk, glib, prelude::*};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -336,16 +334,15 @@ impl Picker {
         let handle = self.handle.clone();
         self.keep(glib::spawn_future_local(async move {
             loop {
-                let checked = kept.clone();
-                let running = handle
-                    .spawn_blocking(move || browser_running(&checked, browser))
+                let (kept, root, project) = (kept.clone(), root.clone(), project.clone());
+                let refused = handle
+                    .spawn_blocking(move || {
+                        refuse_running(&kept, &root, browser, context, &project)
+                    })
                     .await;
-                let blocked = match running {
-                    Ok(Ok(false)) | Err(_) => None,
-                    Ok(Ok(true)) => Some(running_words(browser, context, &project)),
-                    Ok(Err(source)) => {
-                        Some(ImportError::RunningCheck { browser, source }.to_string())
-                    }
+                let blocked = match refused {
+                    Ok(Ok(())) | Err(_) => None,
+                    Ok(Err(error)) => Some(error.to_string()),
                 };
                 let Some(picker) = weak.upgrade() else {
                     return;
@@ -416,13 +413,4 @@ impl Picker {
             }
         }));
     }
-}
-
-fn running_words(browser: Browser, context: ImportContext, project: &str) -> String {
-    ImportError::BrowserRunning {
-        browser,
-        context,
-        project: project.to_owned(),
-    }
-    .to_string()
 }

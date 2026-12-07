@@ -170,3 +170,62 @@ async fn the_closed_session_files_a_report_that_names_the_kept_paths() {
         "{report}"
     );
 }
+
+const SINGLETONS: [&str; 3] = ["SingletonLock", "SingletonSocket", "SingletonCookie"];
+
+fn kept_chromium(harness: &Harness) -> std::path::PathBuf {
+    harness
+        .directory
+        .path()
+        .join("sign-ins/app/home/.config/chromium")
+}
+
+fn present(path: &std::path::Path) -> bool {
+    path.symlink_metadata().is_ok()
+}
+
+#[tokio::test]
+async fn a_finished_writer_leaves_no_chromium_lock_in_its_kept_profile() {
+    let mut harness = with_persist();
+    let writer = harness.open(harness.worktree("a")).await;
+    let kept = kept_chromium(&harness);
+    let target = harness.directory.path().join("socket-target");
+    std::fs::write(&target, "made-up").unwrap();
+    std::os::unix::fs::symlink("keek-12", kept.join("SingletonLock")).unwrap();
+    std::os::unix::fs::symlink(&target, kept.join("SingletonSocket")).unwrap();
+    std::os::unix::fs::symlink("4242", kept.join("SingletonCookie")).unwrap();
+
+    harness.finish(writer).await;
+
+    for name in SINGLETONS {
+        assert!(!present(&kept.join(name)), "{name} is still there");
+    }
+    assert_eq!(std::fs::read_to_string(&target).unwrap(), "made-up");
+}
+
+#[tokio::test]
+async fn a_new_writer_clears_the_chromium_lock_a_crashed_keek_left() {
+    let mut harness = with_persist();
+    let kept = kept_chromium(&harness);
+    std::fs::create_dir_all(&kept).unwrap();
+    std::os::unix::fs::symlink("keek-12", kept.join("SingletonLock")).unwrap();
+
+    let writer = harness.open(harness.worktree("a")).await;
+
+    assert!(!present(&kept.join("SingletonLock")));
+    harness.finish(writer).await;
+}
+
+#[tokio::test]
+async fn a_copy_session_leaves_the_kept_chromium_lock_alone() {
+    let mut harness = with_persist();
+    let writer = harness.open(harness.worktree("a")).await;
+    let copy = harness.open(harness.worktree("another-worktree/a")).await;
+    let lock = kept_chromium(&harness).join("SingletonLock");
+    std::os::unix::fs::symlink("keek-12", &lock).unwrap();
+
+    harness.finish(copy).await;
+
+    assert!(present(&lock));
+    harness.finish(writer).await;
+}

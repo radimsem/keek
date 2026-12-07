@@ -5,10 +5,12 @@ use std::os::fd::AsRawFd;
 use std::path::Path;
 
 const SINGLETON_LOCK: &str = "SingletonLock";
+/// Chromium leaves these in its user-data folder when it is killed, as every sandbox Chromium is.
+const SINGLETONS: [&str; 3] = [SINGLETON_LOCK, "SingletonSocket", "SingletonCookie"];
 const PARENTLOCK: &str = ".parentlock";
 
-/// Whether `browser` runs on the profile root `root`. A crashed Chromium leaves its
-/// `SingletonLock`, which reads as running until Chromium starts and quits once.
+/// Whether `browser` runs on the profile root `root`. A Chromium killed with its session leaves
+/// `SingletonLock`, which reads as running until the Writer's end or the next Writer removes it.
 pub fn browser_running(root: &Path, browser: Browser) -> io::Result<bool> {
     match browser.family() {
         Family::Chromium => match root.join(SINGLETON_LOCK).symlink_metadata() {
@@ -31,6 +33,19 @@ pub fn browser_running(root: &Path, browser: Browser) -> io::Result<bool> {
             Ok(false)
         }
     }
+}
+
+/// Removes the `Singleton*` entries from the Chromium user-data folder `root`, without following
+/// them: each is a symbolic link, and its target stays.
+pub fn remove_chromium_singletons(root: &Path) -> io::Result<()> {
+    for name in SINGLETONS {
+        match fs::remove_file(root.join(name)) {
+            Ok(()) => {}
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(())
 }
 
 /// Whether a Firefox runs on the profile folder `profile`.

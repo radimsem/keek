@@ -145,7 +145,11 @@ impl Registry {
         let started = self.dependencies.clock.local_time();
         let (sign_ins, import) = if let Some(repository) = repository {
             let writer_running = self.sessions.values().any(|entry| {
-                entry.project == project && entry.sign_ins == Some(SignInsRole::Writer)
+                entry.project == project
+                    && entry
+                        .sign_ins
+                        .as_ref()
+                        .is_some_and(|sign_ins| sign_ins.role == SignInsRole::Writer)
             });
             let project_name = project
                 .parse::<SessionName>()
@@ -302,7 +306,7 @@ impl Registry {
             name.clone(),
             Entry {
                 project: project.clone(),
-                sign_ins: sign_ins.as_ref().map(|sign_ins| sign_ins.role),
+                sign_ins: sign_ins.clone(),
                 card: CardDisposition::Keep,
                 control: control.clone(),
                 slot,

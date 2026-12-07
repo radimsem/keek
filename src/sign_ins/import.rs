@@ -137,27 +137,13 @@ pub async fn import(
             bound(&checked, Claim::OtherRepository(record.repository))?;
         }
         checked.folder.refuse_links(&checked_root)?;
-        let running = |result: io::Result<bool>| match result {
-            Ok(false) => Ok(()),
-            Ok(true) => Err(ImportError::BrowserRunning {
-                browser: target,
-                context: checked.context,
-                project: checked.project.to_string(),
-            }),
-            Err(source) => Err(ImportError::RunningCheck {
-                browser: target,
-                source,
-            }),
-        };
-        running(browser_running(&checked_kept, target))?;
-        match target.family() {
-            Family::Chromium => Ok(()),
-            Family::Firefox => match firefox_profile::chosen_profile(&checked_kept) {
-                Ok(Some(profile)) => running(firefox_profile_running(&checked_kept.join(profile))),
-                Ok(None) => Ok(()),
-                Err(error) => Err(firefox_error(error, &checked, &checked_root)),
-            },
-        }
+        refuse_running(
+            &checked_kept,
+            &checked_root,
+            target,
+            checked.context,
+            &checked.project.to_string(),
+        )
     })
     .await?;
 
@@ -182,8 +168,9 @@ pub async fn import(
                 .map_err(|error| chromium_error(error, &request, &root))?,
             Family::Firefox => {
                 let sections = firefox_install_sections(&request.home);
-                firefox::write_cookies(&kept, &sections, &cookies, now)
-                    .map_err(|error| firefox_error(error, &request, &root))?
+                firefox::write_cookies(&kept, &sections, &cookies, now).map_err(|error| {
+                    firefox_error(error, target, &request.project.to_string(), &root)
+                })?
             }
         };
         bound(
@@ -196,6 +183,36 @@ pub async fn import(
         })
     })
     .await
+}
+
+/// Refuses while `browser` runs on its kept profile root `kept`, kept from `root`. The import and
+/// the picker both ask this, so the picker offers Import exactly when the import would go ahead.
+/// Blocking.
+pub fn refuse_running(
+    kept: &Path,
+    root: &PersistPath,
+    browser: Browser,
+    context: ImportContext,
+    project: &str,
+) -> Result<(), ImportError> {
+    let running = |result: io::Result<bool>| match result {
+        Ok(false) => Ok(()),
+        Ok(true) => Err(ImportError::BrowserRunning {
+            browser,
+            context,
+            project: project.to_owned(),
+        }),
+        Err(source) => Err(ImportError::RunningCheck { browser, source }),
+    };
+    running(browser_running(kept, browser))?;
+    match browser.family() {
+        Family::Chromium => Ok(()),
+        Family::Firefox => match firefox_profile::chosen_profile(kept) {
+            Ok(Some(profile)) => running(firefox_profile_running(&kept.join(profile))),
+            Ok(None) => Ok(()),
+            Err(error) => Err(firefox_error(error, browser, project, root)),
+        },
+    }
 }
 
 fn chromium_error(
@@ -222,19 +239,21 @@ fn chromium_error(
     }
 }
 
-fn firefox_error(error: FirefoxError, request: &ImportRequest, root: &PersistPath) -> ImportError {
+fn firefox_error(
+    error: FirefoxError,
+    browser: Browser,
+    project: &str,
+    root: &PersistPath,
+) -> ImportError {
     match error {
-        FirefoxError::UnknownColumn { column } => ImportError::UnknownColumn {
-            browser: request.target,
-            column,
-        },
+        FirefoxError::UnknownColumn { column } => ImportError::UnknownColumn { browser, column },
         FirefoxError::Link { path } => ImportError::Link {
             path: ProjectSignIns::kept_relative(root).join(path),
-            project: request.project.to_string(),
+            project: project.to_owned(),
         },
         FirefoxError::ProfileOutside { path } => ImportError::ProfileOutside {
             path,
-            project: request.project.to_string(),
+            project: project.to_owned(),
         },
         error @ (FirefoxError::Store(_)
         | FirefoxError::Profile { .. }

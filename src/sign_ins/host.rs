@@ -4,7 +4,7 @@ use crate::default_browser::{MIMEAPPS, https_defaults};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-const BROWSERS: [Browser; 5] = [
+pub(super) const BROWSERS: [Browser; 5] = [
     Browser::Chromium,
     Browser::Chrome,
     Browser::Brave,
