@@ -21,6 +21,7 @@ use tokio::task::JoinSet;
 pub struct Registry {
     sessions: HashMap<SessionName, Entry>,
     cards: HashMap<SessionName, EndedCard>,
+    evicted_cards: VecDeque<EvictedCard>,
     places: crate::places::Places,
     workspace: Option<crate::compositor::WorkspacePlacement>,
     stills: rail::RailStills,
@@ -43,6 +44,11 @@ struct EndedCard {
     end: SessionEnd,
     folder: Option<PathBuf>,
     window_size: (i32, i32),
+}
+struct EvictedCard {
+    name: SessionName,
+    end: SessionEnd,
+    folder: Option<PathBuf>,
 }
 struct Entry {
     project: String,
@@ -117,6 +123,7 @@ impl Registry {
         Self {
             sessions: HashMap::new(),
             cards: HashMap::new(),
+            evicted_cards: VecDeque::new(),
             places: crate::places::Places::new(dependencies.cap),
             workspace: None,
             stills: rail::RailStills::default(),
@@ -262,7 +269,11 @@ impl Registry {
                 }
             }
             Request::RequestHelp { session, reason } => {
-                if let Some(entry) = self.sessions.get(&session) {
+                if let Some(entry) = self.sessions.get_mut(&session) {
+                    if let Some(held) = &mut entry.held {
+                        held.push(reply);
+                        return;
+                    }
                     send_actor(
                         &entry.mailbox,
                         ActorRequest::RequestHelp {
@@ -365,7 +376,12 @@ impl Registry {
             .cards
             .get(name)
             .map(|card| (&card.end, card.folder.as_deref()))
-        {
+            .or_else(|| {
+                self.evicted_cards
+                    .iter()
+                    .find(|card| &card.name == name)
+                    .map(|card| (&card.end, card.folder.as_deref()))
+            }) {
             Some((SessionEnd::Incomplete(reason), folder)) => {
                 return Response::Refused {
                     message: reason.ended_refusal(name, folder),
@@ -386,10 +402,14 @@ impl Registry {
             ),
         }
     }
-    fn send_check(&self, session: &SessionName, request: ActorRequest) {
+    fn send_check(&mut self, session: &SessionName, request: ActorRequest) {
         // The actor applies queued checks before it decides a close.
-        if let Some(entry) = self.sessions.get(session) {
-            send_actor(&entry.mailbox, request, session);
+        if let Some(entry) = self.sessions.get_mut(session) {
+            if let Some(held) = &mut entry.held {
+                held.push(request.into_reply());
+            } else {
+                send_actor(&entry.mailbox, request, session);
+            }
         } else {
             let _ = request.into_reply().send(self.unknown(session));
         }

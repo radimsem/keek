@@ -402,14 +402,15 @@ async fn dismissing_an_incomplete_session_card_returns_the_unknown_session_reply
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_new_session_that_replaces_an_incomplete_card_leaves_its_old_name_unknown() {
+async fn a_new_session_that_replaces_an_incomplete_card_preserves_its_ending_and_evidence() {
     let mut h = Harness::new(1);
-    let (old, _) = idle_session_with_card(&mut h, "replaced-card").await;
-    let new = h.open(h.worktree("replacement")).await;
+    let (old, folder) = idle_session_with_card(&mut h, "replaced-card").await;
+    h.open(h.worktree("replacement")).await;
     assert_eq!(
         refused_call(&mut h, &old).await,
         format!(
-            "Unknown Agent Session {old}. Open Agent Sessions: {new}. Use an open session name or call open_session."
+            "Agent Session {old} ended as an Incomplete Session. keek ended the session after 3 seconds without a tool call. Its Evidence is in {}. Open a new Agent Session.",
+            folder.display()
         )
     );
 }

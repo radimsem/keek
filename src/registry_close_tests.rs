@@ -255,6 +255,41 @@ async fn a_call_or_close_while_the_stop_renders_gets_the_same_message() {
 }
 
 #[tokio::test]
+async fn checks_and_help_during_stop_rendering_get_the_evidence_folder() {
+    let mut h = Harness::new(2);
+    let name = h.open(h.worktree("one")).await;
+    h.controls.stop_hangs.store(true, Ordering::SeqCst);
+    assert_eq!(stop(&mut h, 1, &name).await, Response::Accepted);
+    wait_for_driver(&h).await;
+
+    let mut answers = Vec::new();
+    for request in [
+        Request::MarkCheck {
+            session: name.clone(),
+            check: crate::timeline::CheckId(1),
+            outcome: crate::timeline::CheckOutcome::Passed,
+            comment: String::new(),
+        },
+        Request::AddCheck {
+            session: name.clone(),
+            text: "another check".into(),
+        },
+        Request::RequestHelp {
+            session: name,
+            reason: "Sign in".into(),
+        },
+    ] {
+        answers.push(send(&mut h, request).await);
+    }
+
+    h.controls.release.notify_one();
+    finish(&mut h).await;
+    for answer in answers {
+        assert_eq!(refused(answer.await.unwrap()), stop_message(&h));
+    }
+}
+
+#[tokio::test]
 async fn a_help_request_waiting_when_stopped_gets_the_stop_message() {
     let (mut h, _) = rail_harness();
     let name = h.open(h.worktree("one")).await;
@@ -318,6 +353,67 @@ async fn the_next_call_after_a_stop_gets_the_stop_message_while_the_card_stays()
         refused(h.request(call(&name, "click")).await),
         stop_message(&h)
     );
+}
+
+#[tokio::test]
+async fn the_next_call_after_a_stop_gets_the_stop_message_after_a_waiter_replaces_the_card() {
+    let (mut h, _) = rail_harness();
+    let stopped = h.open(h.worktree("one")).await;
+    for worktree in ["two", "three", "four"] {
+        h.open(h.worktree(worktree)).await;
+    }
+    let worktree = h.worktree("five");
+    let mut waiter = send(
+        &mut h,
+        Request::OpenSession {
+            project: "app".into(),
+            worktree,
+            goal: "goal".into(),
+            checks: vec!["check".into()],
+        },
+    )
+    .await;
+    let prepared = h.registry.preparing.join_next().await.unwrap().unwrap();
+    h.registry.prepared(prepared).await;
+    assert_eq!(h.registry.waiting.len(), 1);
+    assert_eq!(waiter.try_recv(), Err(oneshot::error::TryRecvError::Empty));
+
+    assert_eq!(stop(&mut h, 1, &stopped).await, Response::Accepted);
+    finish(&mut h).await;
+
+    assert!(matches!(waiter.await.unwrap(), Response::Opened { .. }));
+    assert!(!h.registry.cards.contains_key(&stopped));
+    assert_eq!(
+        refused(h.request(call(&stopped, "click")).await),
+        stop_message(&h)
+    );
+}
+
+#[tokio::test]
+async fn replacing_a_seventeenth_card_forgets_the_oldest_stop_message() {
+    let mut h = Harness::new(1);
+    h.registry.dependencies.viewer = Arc::new(rail::RailViewer::default());
+    let worktree = h.worktree("one");
+    let mut name = h.open(worktree.clone()).await;
+    let mut stopped = Vec::new();
+    for _ in 0..17 {
+        assert_eq!(stop(&mut h, 1, &name).await, Response::Accepted);
+        finish(&mut h).await;
+        stopped.push(name);
+        name = h.open(worktree.clone()).await;
+    }
+
+    let oldest = &stopped[0];
+    assert!(
+        refused(h.request(call(oldest, "click")).await)
+            .starts_with(&format!("Unknown Agent Session {oldest}."))
+    );
+    for recent in &stopped[1..] {
+        assert_eq!(
+            refused(h.request(call(recent, "click")).await),
+            stop_message(&h)
+        );
+    }
 }
 
 #[tokio::test]

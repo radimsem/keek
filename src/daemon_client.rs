@@ -153,7 +153,9 @@ pub enum ConnectError {
         #[source]
         source: io::Error,
     },
-    #[error("could not connect to the keek daemon socket")]
+    #[error(
+        "Could not connect to the keek daemon socket ({0}). Check the socket path and permissions, then try again."
+    )]
     Connect(#[source] io::Error),
     #[error(transparent)]
     Request(#[from] RequestError),

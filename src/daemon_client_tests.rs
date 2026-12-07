@@ -215,6 +215,15 @@ async fn connect_existing_reports_no_daemon_and_starts_none() {
     assert!(!paths.socket().exists());
 }
 
+#[test]
+fn a_socket_connection_error_explains_the_cause_and_what_to_check() {
+    let cause = io::Error::from(io::ErrorKind::PermissionDenied);
+    let expected = format!(
+        "Could not connect to the keek daemon socket ({cause}). Check the socket path and permissions, then try again."
+    );
+    assert_eq!(ConnectError::Connect(cause).to_string(), expected);
+}
+
 #[tokio::test]
 async fn a_daemon_that_never_answers_times_out_and_names_its_log() {
     let dir = tempfile::tempdir().unwrap();

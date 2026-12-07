@@ -7,6 +7,9 @@ use crate::sign_ins::{
 };
 use crate::window_seat::WindowSeat;
 use std::path::Path;
+
+const EVICTED_CARD_LIMIT: usize = 16;
+
 /// What the connection that sent an open_session offers the open.
 pub(super) struct Caller {
     pub(super) opener: Option<watch::Receiver<()>>,
@@ -216,6 +219,7 @@ impl Registry {
             .sessions
             .keys()
             .chain(self.cards.keys())
+            .chain(self.evicted_cards.iter().map(|card| &card.name))
             .map(ToString::to_string)
             .collect();
         let name = tokio::task::spawn_blocking(move || {
@@ -285,7 +289,8 @@ impl Registry {
             reminded: false,
             last_action: None,
         });
-        // Set when a close is queued, before the actor can report it, and cleared if the actor refuses it.
+        // Set when a close is queued or a stop is accepted, before the actor can report it.
+        // A refused close clears the flag.
         let closing = Arc::new(AtomicBool::new(false));
         let Some(arrival) = self.places.arrive(name.clone()) else {
             journal.remove().await;
@@ -294,7 +299,15 @@ impl Registry {
         if let Some(victim) = arrival.replaced
             && let Some(card) = self.cards.remove(&victim)
         {
+            if self.evicted_cards.len() == EVICTED_CARD_LIMIT {
+                self.evicted_cards.pop_front();
+            }
             self.close_card(&victim, card.slot, card.frame).await;
+            self.evicted_cards.push_back(EvictedCard {
+                name: victim,
+                end: card.end,
+                folder: card.folder,
+            });
         }
         self.workspace = Some(workspace);
         self.dependencies
