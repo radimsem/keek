@@ -49,13 +49,17 @@ fn preparing_a_session_makes_the_clipboard_fifo_and_its_reader() {
 }
 
 fn run_keyring_script(home: &Path) {
+    run_keyring_script_with(home, None);
+}
+
+fn run_keyring_script_with(home: &Path, data_home: Option<&Path>) {
     let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/nested/keyring.sh");
-    let status = std::process::Command::new("bash")
-        .arg(script)
-        .env("HOME", home)
-        .status()
-        .unwrap();
-    assert!(status.success());
+    let mut command = std::process::Command::new("bash");
+    command.arg(script).env("HOME", home).env_remove("XDG_DATA_HOME");
+    if let Some(data_home) = data_home {
+        command.env("XDG_DATA_HOME", data_home);
+    }
+    assert!(command.status().unwrap().success());
 }
 
 #[test]
@@ -97,4 +101,24 @@ fn preparing_a_session_installs_the_keyring_script_ahead_of_the_session_bus() {
     let init = std::fs::read_to_string(sandbox.session_dir.join("nested/init.sh")).unwrap();
     let seed = init.find("/keek/nested/keyring.sh").unwrap();
     assert!(seed < init.find("dbus-run-session").unwrap());
+}
+
+#[test]
+fn the_keyring_script_leaves_a_login_keyring_without_a_default_file_alone() {
+    let home = tempfile::tempdir().unwrap();
+    let keyrings = home.path().join(".local/share/keyrings");
+    std::fs::create_dir_all(&keyrings).unwrap();
+    std::fs::write(keyrings.join("login.keyring"), "kept").unwrap();
+    run_keyring_script(home.path());
+    assert_eq!(std::fs::read_to_string(keyrings.join("login.keyring")).unwrap(), "kept");
+    assert!(!keyrings.join("default").exists());
+}
+
+#[test]
+fn the_keyring_script_seeds_the_keyring_where_xdg_data_home_points() {
+    let home = tempfile::tempdir().unwrap();
+    let data_home = home.path().join("data");
+    run_keyring_script_with(home.path(), Some(&data_home));
+    assert!(data_home.join("keyrings/login.keyring").is_file());
+    assert!(!home.path().join(".local/share/keyrings").exists());
 }

@@ -25,11 +25,11 @@ Most Agent Sessions stop at gnome-keyring's "choose a password for the new keyri
 
 ## Design
 
-- `assets/nested/keyring.sh` writes `~/.local/share/keyrings/login.keyring` (a plaintext keyring named `login`, no lock on idle or timeout) and `default` (containing `login`), folder mode 0700 and files 0600, unless `default` already exists.
+- `assets/nested/keyring.sh` writes `login.keyring` (a plaintext keyring named `login`, no lock on idle or timeout) and `default` (containing `login`) into `$XDG_DATA_HOME/keyrings`, or `~/.local/share/keyrings` when that variable is unset, because gnome-keyring reads from there. Folder mode 0700, files 0600. It writes nothing when `default` or `login.keyring` already exists.
 - `init.sh` runs it before `dbus-run-session`, so it precedes any activation.
 - Secrets stay in the tmpfs `HOME`, as they do today with `--password-store=basic`.
 
 ## Verification
 
-- Unit: running `keyring.sh` on an empty `HOME` writes both files with those modes; on a `HOME` that has a keyring it changes nothing.
+- Unit: running `keyring.sh` on an empty `HOME` writes both files with those modes, under `XDG_DATA_HOME` when it is set. On a `HOME` that has a `default` or a `login.keyring`, it changes nothing.
 - Live: an Agent Session where Chromium saves a password shows no keyring prompt.
