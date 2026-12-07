@@ -1,3 +1,4 @@
+use super::super::waiting::{no_place_refusal, waiting_progress};
 use super::*;
 use std::time::{Duration, Instant};
 
@@ -189,6 +190,80 @@ async fn shutdown_is_refused_while_an_open_waits() {
         Response::ShutdownRefused { open_sessions: 2 }
     ));
     assert!(h.registry.keeps_daemon_alive());
+}
+
+#[tokio::test]
+async fn a_waiting_open_reports_progress_every_ten_seconds() {
+    let clock = Arc::new(ManualClock(Mutex::new(Instant::now())));
+    let mut h = Harness::with_clock(4, clock.clone());
+    fill_places(&mut h).await;
+    let fifth = h.worktree("fifth");
+    let (events, mut progress) = mpsc::channel(8);
+    let _answer = wait(&mut h, fifth, Some(events)).await;
+    assert_eq!(
+        progress.try_recv(),
+        Ok(Event::Progress {
+            message: "Waiting for a place: 4 of 4 sessions running (0:00)".into(),
+        })
+    );
+
+    clock.advance(Duration::from_secs(10));
+    h.registry.tick_waiting().await;
+    assert_eq!(
+        progress.try_recv(),
+        Ok(Event::Progress {
+            message: "Waiting for a place: 4 of 4 sessions running (0:10)".into(),
+        })
+    );
+
+    clock.advance(Duration::from_secs(9));
+    h.registry.tick_waiting().await;
+    assert_eq!(progress.try_recv(), Err(mpsc::error::TryRecvError::Empty));
+
+    clock.advance(Duration::from_secs(31));
+    h.registry.tick_waiting().await;
+    assert_eq!(
+        progress.try_recv(),
+        Ok(Event::Progress {
+            message: "Waiting for a place: 4 of 4 sessions running (0:50)".into(),
+        })
+    );
+    assert_eq!(progress.try_recv(), Err(mpsc::error::TryRecvError::Empty));
+}
+
+#[tokio::test]
+async fn a_waiting_open_is_refused_after_thirty_minutes() {
+    let clock = Arc::new(ManualClock(Mutex::new(Instant::now())));
+    let mut h = Harness::with_clock(4, clock.clone());
+    fill_places(&mut h).await;
+    let fifth = h.worktree("fifth");
+    let mut answer = wait(&mut h, fifth, None).await;
+
+    clock.advance(Duration::from_secs(29 * 60 + 59));
+    h.registry.tick_waiting().await;
+    assert_pending(&mut answer);
+
+    clock.advance(Duration::from_secs(1));
+    h.registry.tick_waiting().await;
+    assert_eq!(
+        answer.try_recv(),
+        Ok(Response::Refused {
+            message: "No place freed up in 30 minutes: 4 sessions are still running. Close one from the keek bar, or try again later.".into(),
+        })
+    );
+    assert!(h.registry.waiting.is_empty());
+}
+
+#[test]
+fn copy_counts_one_session_in_the_singular() {
+    assert_eq!(
+        no_place_refusal(1),
+        "No place freed up in 30 minutes: 1 session is still running. Close one from the keek bar, or try again later."
+    );
+    assert_eq!(
+        waiting_progress(1, 1, Duration::from_secs(75)),
+        "Waiting for a place: 1 of 1 session running (1:15)"
+    );
 }
 
 #[tokio::test]

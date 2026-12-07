@@ -130,7 +130,11 @@ keek can't tell which agent calls its tools, so these steps hold by instruction 
 
 The host MCP server exposes these to the Verifier. MCP calls carry no caller identity and one coding agent can run two Verifiers, so every tool but `open_session` takes the session's name as a required `session` argument:
 
-- `open_session(project, worktree, goal, checks)` refuses if this worktree already has an Agent Session open or waiting. Any Project name is accepted, and one repository can hold several Projects ([ADR 0008](adr/0008-agent-names-the-project.md)). It records the worktree's branch, commit and whether it has uncommitted changes. When the session cap is reached, prepared opens wait and take places first come, first served as they free up. Ended cards don't count against the cap. Once a place is available, keek:
+- `open_session(project, worktree, goal, checks)` refuses if this worktree already has an Agent Session open or waiting. Any Project name is accepted, and one repository can hold several Projects ([ADR 0008](adr/0008-agent-names-the-project.md)). It records the worktree's branch, commit and whether it has uncommitted changes. When the session cap is reached, prepared opens wait and take places first come, first served as they free up. Ended cards don't count against the cap.
+
+  If the client sent a progress token, keek reports how many places are in use and how long the open has waited, first when it joins the queue and then every 10 seconds. If the open is still waiting after 30 minutes, keek refuses it and suggests closing a session from the keek bar or trying again later.
+
+  Once a place is available, keek:
   1. builds or reuses the Project Layer
   2. starts the sandbox and nested Hyprland in a free place, the focus slot first
   3. injects Test Credentials and starts the App Under Test
