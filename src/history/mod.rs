@@ -10,7 +10,14 @@ use serde::Serialize;
 use crate::timeline::Millis;
 use crate::timeline_close::CloseRecord;
 
+pub mod list_state;
+pub mod present;
 mod scan;
+
+#[cfg(test)]
+mod list_state_tests;
+#[cfg(test)]
+mod present_tests;
 
 pub use scan::scan;
 
