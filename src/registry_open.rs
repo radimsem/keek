@@ -1,4 +1,10 @@
 use super::*;
+use crate::sign_ins::{
+    SessionOutcome,
+    availability::session_entry,
+    for_session, repository_of, session_browser,
+    words::{VERIFIER_NOTICE, copy_notice, other_repository_notice},
+};
 use crate::window_seat::WindowSeat;
 /// What the connection that sent an open_session offers the open.
 pub(super) struct Caller {
@@ -54,7 +60,14 @@ impl Registry {
                     .await
                     .map_err(SessionError::Refused)?;
                 let (worktree, revision) = checked_worktree(runner.as_ref(), sessions_dir, worktree).await?;
+                let repository = if profile.persist.is_empty() {
+                    None
+                } else {
+                    Some(repository_of(runner.as_ref(), &worktree).await
+                        .map_err(|error| SessionError::Refused(error.to_string()))?)
+                };
                 Ok(Opening {
+                    repository,
                     test_files,
                     credentials,
                     project,
@@ -80,6 +93,7 @@ impl Registry {
         opener: Option<watch::Receiver<()>>,
     ) -> Result<(Actor, Inbox), SessionError> {
         let Opening {
+            repository,
             test_files,
             credentials,
             project,
@@ -89,7 +103,7 @@ impl Registry {
             catalog,
             revision,
             profile,
-            warnings,
+            mut warnings,
             progress,
         } = opening;
         match self.lifecycle {
@@ -129,6 +143,58 @@ impl Registry {
         );
         let opened_at = self.dependencies.clock.now();
         let started = self.dependencies.clock.local_time();
+        let (sign_ins, import) = if let Some(repository) = repository {
+            let writer_running = self.sessions.values().any(|entry| {
+                entry.project == project
+                    && entry
+                        .sign_ins
+                        .as_ref()
+                        .is_some_and(|sign_ins| sign_ins.role == SignInsRole::Writer)
+            });
+            let project_name = project
+                .parse::<SessionName>()
+                .map_err(|error| SessionError::Refused(error.to_string()))?;
+            let root = self.dependencies.sign_ins.clone();
+            let persist = profile.persist_paths();
+            let now = started.with_timezone(&chrono::Utc);
+            let (outcome, import) = tokio::task::spawn_blocking(move || {
+                let outcome = for_session(
+                    &root,
+                    &project_name,
+                    &persist,
+                    &repository,
+                    writer_running,
+                    now,
+                )?;
+                let browser = std::env::var_os("HOME")
+                    .and_then(|home| session_browser(std::path::Path::new(&home)));
+                let import = session_entry(Some(&outcome), &project_name, &persist, browser);
+                Ok::<_, crate::sign_ins::store::StoreError>((outcome, import))
+            })
+            .await
+            .map_err(|error| {
+                SessionError::Refused(format!(
+                    "Could not prepare saved sign-ins: {error}. Open again."
+                ))
+            })?
+            .map_err(|error| SessionError::Refused(error.to_string()))?;
+            match outcome {
+                SessionOutcome::Bound(sign_ins) => {
+                    warnings.push(VERIFIER_NOTICE.to_owned());
+                    match sign_ins.role {
+                        SignInsRole::Writer => {}
+                        SignInsRole::Copy => warnings.push(copy_notice(&project)),
+                    }
+                    (Some(sign_ins), import)
+                }
+                SessionOutcome::OtherRepository(repository) => {
+                    warnings.push(other_repository_notice(&project, &repository));
+                    (None, import)
+                }
+            }
+        } else {
+            (None, None)
+        };
         let time = started.format("%H-%M-%S").to_string();
         let naming_project = project.clone();
         let sessions = self.dependencies.sessions_dir.clone();
@@ -230,6 +296,7 @@ impl Registry {
                     placement: placement.geometry,
                     monitor: placement.monitor.clone(),
                     spot,
+                    import,
                 },
                 event_receiver.clone(),
             )
@@ -238,6 +305,8 @@ impl Registry {
         self.sessions.insert(
             name.clone(),
             Entry {
+                project: project.clone(),
+                sign_ins: sign_ins.clone(),
                 card: CardDisposition::Keep,
                 control: control.clone(),
                 slot,
@@ -254,6 +323,7 @@ impl Registry {
         self.arrange().await;
         Ok((
             Actor {
+                sign_ins,
                 test_files,
                 frames_dir: self.dependencies.frames_dir.clone(),
                 journal: Some(journal),

@@ -8,16 +8,24 @@ const FALLBACKS: [&str; 2] = ["chromium.desktop", "firefox.desktop"];
 
 /// Writes the session's `mimeapps.list`, or nothing when the sandbox has no browser.
 pub(crate) fn prepare_session_browser(home: &Path, session: &Path) -> io::Result<()> {
-    // The sandbox mounts /usr and replaces HOME, so only apps installed here start in it.
-    write(home, Path::new("/usr/share/applications"), session)
+    write(session_browser_id(home).as_deref(), session)
 }
 
-fn write(home: &Path, applications: &Path, session: &Path) -> io::Result<()> {
+pub(crate) fn session_browser_id(home: &Path) -> Option<String> {
+    // The sandbox mounts /usr and replaces HOME, so only apps installed here start in it.
+    browser_id(home, Path::new("/usr/share/applications"))
+}
+
+fn browser_id(home: &Path, applications: &Path) -> Option<String> {
     // The developer's file is a preference, so one that can't be read falls back to the list.
     let host = fs::read_to_string(home.join(".config").join(MIMEAPPS)).unwrap_or_default();
-    let browser = https_defaults(&host)
+    https_defaults(&host)
         .chain(FALLBACKS)
-        .find(|name| applications.join(name).is_file());
+        .find(|name| applications.join(name).is_file())
+        .map(str::to_owned)
+}
+
+fn write(browser: Option<&str>, session: &Path) -> io::Result<()> {
     let Some(browser) = browser else {
         return Ok(());
     };
@@ -28,7 +36,7 @@ fn write(home: &Path, applications: &Path, session: &Path) -> io::Result<()> {
     fs::write(session.join(MIMEAPPS), content)
 }
 
-fn https_defaults(mimeapps: &str) -> impl Iterator<Item = &str> {
+pub(crate) fn https_defaults(mimeapps: &str) -> impl Iterator<Item = &str> {
     mimeapps
         .lines()
         .skip_while(|line| line.trim() != "[Default Applications]")

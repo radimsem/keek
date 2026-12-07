@@ -27,6 +27,7 @@ fn info(slot: usize, spot: CardSpot) -> SessionInfo {
         placement: focus_geometry(),
         monitor: "DP-1".into(),
         spot,
+        import: None,
     }
 }
 
@@ -69,6 +70,7 @@ fn ended() -> SessionSnapshot {
             actions: 0,
             frame: None,
             elapsed: Millis(60_000),
+            saved_sign_ins: None,
         })),
         ..working()
     }

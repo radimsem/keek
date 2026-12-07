@@ -42,6 +42,7 @@ impl Actor {
     ) -> Finished {
         let mut opener = self.opener.take();
         let opening = Opening {
+            sign_ins: self.sign_ins.clone(),
             test_files: self.test_files.folder.clone(),
             placement: self.placement.clone(),
             credentials: self.credentials.clone(),
@@ -72,7 +73,8 @@ impl Actor {
         if let Some(journal) = &self.journal {
             let profile = crate::report::ProfileSummary::new(&self.profile, &self.toolchains)
                 .with_test_files(&self.test_files.list)
-                .masked(&self.credentials);
+                .masked(&self.credentials)
+                .with_saved_sign_ins(self.sign_ins_subject().await);
             journal.data.lock().await.profile = profile;
             if let Err(error) = journal.save().await {
                 tracing::warn!(%error, "could not record the toolchain versions in the journal");

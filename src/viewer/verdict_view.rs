@@ -41,6 +41,7 @@ pub struct PanelView {
     pub icon: Icon,
     pub mode: PanelMode,
     pub rows: Vec<CheckRow>,
+    pub note: Option<String>,
 }
 pub fn for_snapshot(snapshot: &SessionSnapshot) -> Option<PanelView> {
     let ended = match &snapshot.state {
@@ -54,6 +55,7 @@ pub fn for_snapshot(snapshot: &SessionSnapshot) -> Option<PanelView> {
                 icon: Icon::Dim,
                 mode: PanelMode::Rendering(*percent),
                 rows: vec![],
+                note: None,
             });
         }
         SessionState::Ended(ended) => ended,
@@ -147,6 +149,10 @@ pub fn for_snapshot(snapshot: &SessionSnapshot) -> Option<PanelView> {
         icon: tone,
         mode: PanelMode::Ended,
         rows,
+        note: ended
+            .saved_sign_ins
+            .as_deref()
+            .map(crate::sign_ins::words::evidence_line),
     })
 }
 #[cfg(test)]

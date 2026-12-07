@@ -38,6 +38,7 @@ fn info(slot: usize) -> SessionInfo {
             width: 560,
             height: 384,
         }),
+        import: None,
     }
 }
 
@@ -89,6 +90,7 @@ fn ended(end: SessionEnd) -> SessionSnapshot {
             actions: 0,
             frame: None,
             elapsed: Millis(60_000),
+            saved_sign_ins: None,
         })),
     )
 }

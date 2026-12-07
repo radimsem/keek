@@ -185,6 +185,7 @@ fn every_message() -> Result<Vec<Message>> {
                     actions: 0,
                     frame: Some("/tmp/frame.png".into()),
                     elapsed: keek::timeline::Millis(1234),
+                    saved_sign_ins: None,
                 })),
                 checks: vec![],
                 reminded: false,

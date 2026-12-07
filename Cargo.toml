@@ -27,11 +27,15 @@ tracing = "0.1"
 tracing-subscriber = "0.3"
 wayland-client = "0.31"
 wayland-protocols = { version = "0.32", features = ["client", "staging"] }
+rusqlite = { version = "0.40", features = ["bundled"] }
+aes = "0.8"
+cbc = { version = "0.1", features = ["std"] }
+ring = "0.17"
+tempfile = "3"
 
 [dev-dependencies]
 tokio = { version = "1", features = ["test-util"] }
 rmcp = { version = "3.8", features = ["client", "transport-child-process"] }
-tempfile = "3"
 
 # Full debug info made each test binary about 200 MB, and linking them loaded the disk.
 # Line tables keep file and line numbers in backtraces.

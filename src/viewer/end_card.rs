@@ -300,6 +300,18 @@ fn panel(
             checks.append(&line);
         }
         panel.append(&checks);
+        if let Some(sign_ins) = &view.note {
+            panel.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+            let line = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+            let lock = lock_icon(&theme);
+            lock.set_margin_top(1);
+            line.append(&lock);
+            let text = wrapping(sign_ins, "sign-in-note");
+            text.set_hexpand(true);
+            text.set_valign(gtk::Align::Start);
+            line.append(&text);
+            panel.append(&line);
+        }
         let row = gtk::Box::new(gtk::Orientation::Vertical, 20);
         row.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
         let text = wrapping("", "open-note");
@@ -325,6 +337,32 @@ fn paint(color: &str, context: &gtk::cairo::Context) {
             1.0,
         );
     }
+}
+fn lock_icon(theme: &Theme) -> gtk::DrawingArea {
+    use std::f64::consts::{FRAC_PI_2, PI, TAU};
+    let area = gtk::DrawingArea::new();
+    area.set_content_width(16);
+    area.set_content_height(16);
+    area.set_valign(gtk::Align::Start);
+    let dim = theme.dim.clone();
+    area.set_draw_func(move |_, c, _, _| {
+        paint(&dim, c);
+        c.set_line_width(1.5);
+        let (x, y, right, bottom, r) = (2.5, 7.0, 13.5, 14.0, 1.5);
+        c.new_sub_path();
+        c.arc(right - r, y + r, r, -FRAC_PI_2, 0.0);
+        c.arc(right - r, bottom - r, r, 0.0, FRAC_PI_2);
+        c.arc(x + r, bottom - r, r, FRAC_PI_2, PI);
+        c.arc(x + r, y + r, r, PI, PI + FRAC_PI_2);
+        c.close_path();
+        let _ = c.stroke();
+        c.move_to(5.0, 7.0);
+        c.line_to(5.0, 5.0);
+        c.arc(8.0, 5.0, 3.0, PI, TAU);
+        c.line_to(11.0, 7.0);
+        let _ = c.stroke();
+    });
+    area
 }
 fn icon(kind: Icon, theme: &Theme) -> gtk::DrawingArea {
     let area = gtk::DrawingArea::new();

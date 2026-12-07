@@ -22,6 +22,7 @@ fn info() -> super::super::SessionInfo {
         placement,
         spot: crate::viewer::CardSpot::Focus(placement),
         monitor: "DP-1".into(),
+        import: None,
     }
 }
 

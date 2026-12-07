@@ -23,6 +23,7 @@ pub(crate) fn ended(end: SessionEnd) -> SessionSnapshot {
             actions: 14,
             frame: None,
             elapsed: Millis(182000),
+            saved_sign_ins: None,
         })),
         checks: vec![CheckStatus {
             id: CheckId(1),
@@ -145,4 +146,23 @@ fn detached_dirty_revision_has_no_attempt() {
         "Checked detached HEAD at e4f09b2 + uncommitted changes"
     );
     assert!(!v.tally.contains("attempt"));
+}
+#[test]
+fn the_verdict_panel_ends_with_the_saved_sign_ins_line_and_keeps_its_tone() {
+    let plain = for_snapshot(&ended(SessionEnd::Verdict(Verdict::Pass))).unwrap();
+    assert_eq!(plain.note, None);
+    let mut s = ended(SessionEnd::Verdict(Verdict::Pass));
+    if let SessionState::Ended(end) = &mut s.state {
+        end.saved_sign_ins = Some("claude.ai and anthropic.com".into());
+    }
+    let v = for_snapshot(&s).unwrap();
+    assert_eq!(
+        v.note,
+        Some(crate::sign_ins::words::evidence_line(
+            "claude.ai and anthropic.com"
+        ))
+    );
+    assert_eq!(v.tone, plain.tone);
+    assert_eq!(v.icon, plain.icon);
+    assert_eq!(v.tally, plain.tally);
 }

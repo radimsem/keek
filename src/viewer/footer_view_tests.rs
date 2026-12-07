@@ -33,7 +33,7 @@ mod tests {
         };
         let view = render(&s, 25, true);
         assert_eq!(view.label.text(), "Needs you");
-        assert_eq!(view.detail, "2FA code · waiting 0:24");
+        assert_eq!(view.detail, "Waiting 0:24 · 2FA code");
         assert_eq!(view.button, Some(FooterButton::TakeControl));
     }
     #[test]
@@ -232,6 +232,7 @@ mod tests {
             placement,
             spot: crate::viewer::CardSpot::Focus(placement),
             monitor: "DP-1".into(),
+            import: None,
         }
     }
     #[test]
@@ -372,6 +373,19 @@ mod ended_tests {
             end.actions = 1;
         }
         check_footer(&s, StateLabel::Pass, "0:38 video · 1 action");
+    }
+    #[test]
+    fn the_verdict_detail_ends_with_saved_sign_ins() {
+        let mut s =
+            super::super::super::verdict_view::tests::ended(SessionEnd::Verdict(Verdict::Pass));
+        if let SessionState::Ended(end) = &mut s.state {
+            end.saved_sign_ins = Some("claude.ai".into());
+        }
+        check_footer(
+            &s,
+            StateLabel::Pass,
+            "0:38 video · 14 actions · saved sign-ins",
+        );
     }
     #[test]
     fn needs_fixes_footer_shows_failed_and_skipped_checks() {

@@ -58,6 +58,7 @@ impl Driver for FakeDriver {
 }
 #[derive(Default)]
 struct Controls {
+    roles: Mutex<Vec<Option<crate::sign_ins::SignInsRole>>>,
     started: tokio::sync::Notify,
     release: tokio::sync::Notify,
     fail_stop: std::sync::atomic::AtomicBool,
@@ -77,6 +78,11 @@ impl DriverFactory for Factory {
         Box<dyn std::future::Future<Output = Result<Box<dyn Driver>, SessionError>> + Send + 'a>,
     > {
         Box::pin(async move {
+            self.1
+                .roles
+                .lock()
+                .unwrap()
+                .push(opening.sign_ins.as_ref().map(|sign_ins| sign_ins.role));
             self.1
                 .placements
                 .lock()
@@ -115,6 +121,13 @@ impl ProcessRunner for Runner {
         Box::pin(async move {
             if args == ["VIDEOS"] {
                 return Ok(self.0.to_string_lossy().into_owned());
+            }
+            if args.ends_with(&["config", "--get", "remote.origin.url"]) {
+                let name = cwd.unwrap().file_name().unwrap().to_string_lossy();
+                return Ok(match name.strip_prefix("fork-") {
+                    Some(name) => format!("https://fork.example.test/{name}.git"),
+                    None => format!("https://example.test/{name}.git"),
+                });
             }
             if args.ends_with(&["rev-parse", "--show-toplevel"]) {
                 let cwd = cwd.unwrap();
@@ -252,6 +265,7 @@ impl Harness {
         let (_, catalog) = watch::channel(Some(Ok(Arc::new(Catalog::new(tools)))));
         let registry = Registry::new(
             Dependencies {
+                sign_ins: directory.path().join("sign-ins"),
                 frames_dir: directory.path().join("frames"),
                 journals_dir: directory.path().join("state/sessions"),
                 session_idle_limit: std::time::Duration::from_secs(300),
@@ -351,6 +365,9 @@ impl Harness {
         answer.await.unwrap()
     }
 }
+
+#[path = "registry_sign_ins_tests.rs"]
+mod sign_ins_tests;
 fn refused(response: Response) -> String {
     let Response::Refused { message } = response else {
         panic!("not a refusal: {response:?}");

@@ -1,9 +1,13 @@
+use crate::sign_ins::{Browser, SessionSignIns, binding};
 use std::ffi::OsString;
 use std::io;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use tokio::process::Command;
+
+#[path = "sandbox_shell.rs"]
+mod shell;
 
 pub(crate) const DNS_FORWARDER: &str = "169.254.1.1";
 
@@ -31,6 +35,8 @@ pub enum SandboxError {
 
 #[derive(Debug, Clone)]
 pub struct SandboxSpec {
+    pub sign_ins: Option<SessionSignIns>,
+    pub browser: Option<Browser>,
     pub test_files: Option<PathBuf>,
     pub credentials: crate::credentials::Credentials,
     pub project: String,
@@ -84,6 +90,8 @@ impl SandboxSpec {
         }
         nvidia_devices.sort();
         Ok(Self {
+            sign_ins: None,
+            browser: None,
             test_files: None,
             credentials: Default::default(),
             project: String::new(),
@@ -113,6 +121,7 @@ impl SandboxSpec {
             ("init.sh", include_str!("../assets/nested/init.sh")),
             ("session.sh", include_str!("../assets/nested/session.sh")),
             ("keyring.sh", include_str!("../assets/nested/keyring.sh")),
+            ("sign-ins.sh", include_str!("../assets/nested/sign-ins.sh")),
             (
                 "clipboard.sh",
                 include_str!("../assets/nested/clipboard.sh"),
@@ -133,38 +142,15 @@ impl SandboxSpec {
             &nested.join("start-app.sh"),
             include_str!("../assets/nested/start-app.sh"),
         )?;
-        let path = self.home.join(".config/omarchy/shell.json");
-        let mut shell: serde_json::Value = match std::fs::read(&path) {
-            Ok(bytes) => serde_json::from_slice(&bytes)?,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => serde_json::json!({}),
-            Err(error) => return Err(error.into()),
-        };
-        let object = shell.as_object_mut().ok_or_else(|| {
-            io::Error::new(
-                io::ErrorKind::InvalidData,
-                "shell.json must contain an object",
-            )
-        })?;
-        let idle = object
-            .entry("idle")
-            .or_insert_with(|| serde_json::json!({}));
-        let idle = idle.as_object_mut().ok_or_else(|| {
-            io::Error::new(
-                io::ErrorKind::InvalidData,
-                "shell.json idle must contain an object",
-            )
-        })?;
-        idle.insert("screensaver".to_owned(), 0.into());
-        idle.insert("lock".to_owned(), 0.into());
-        std::fs::write(
-            self.session_dir.join("shell.json"),
-            serde_json::to_vec_pretty(&shell)?,
-        )?;
+        shell::prepare(&self.home, &self.session_dir)?;
         crate::omarchy_toggles::prepare_session_toggles(
             &self.home.join(".local/state/omarchy/toggles"),
             &self.session_dir.join("toggles"),
         )?;
         crate::default_browser::prepare_session_browser(&self.home, &self.session_dir)?;
+        if self.sign_ins.is_some() && self.browser.and_then(Browser::flags_file).is_some() {
+            binding::write_flags(&self.session_dir)?;
+        }
         std::fs::write(
             self.session_dir.join("background-intro.session-id"),
             OMARCHY_SESSION_ID,
@@ -283,6 +269,8 @@ impl SandboxSpec {
                 "--unshare-pid",
                 "--unshare-ipc",
                 "--unshare-uts",
+                "--hostname",
+                "keek",
                 "--die-with-parent",
                 "--new-session",
                 "--clearenv",
@@ -506,6 +494,14 @@ impl SandboxSpec {
                 directory.as_os_str().to_owned(),
             ]);
         }
+        if let Some(sign_ins) = &self.sign_ins {
+            args.extend(binding::sandbox_args(
+                sign_ins,
+                &self.home,
+                &self.session_dir,
+                self.browser,
+            ));
+        }
         args.extend([
             OsString::from("--ro-bind"),
             self.session_dir.join("nested").into(),
@@ -524,3 +520,7 @@ fn write_executable(path: &Path, content: &str) -> io::Result<()> {
 #[cfg(test)]
 #[path = "sandbox_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "sandbox_sign_ins_tests.rs"]
+mod sign_ins_tests;

@@ -46,6 +46,10 @@ _Avoid_: secrets, env, .env
 Sample inputs a Project grants to its Agent Sessions, such as a document to upload. They are kept outside the repository, placed there by hand, and chosen so they are safe to appear in Evidence.
 _Avoid_: fixtures, samples, shared files
 
+**Saved Sign-ins**:
+The sign-in state a Project keeps between its Agent Sessions: the paths its Project Profile lists under `persist`, such as a browser profile, a keyring and an app's config. The developer fills them by signing in during a Takeover or by importing cookies from a host browser.
+_Avoid_: Project State, profile, session cache
+
 ## Recording
 
 **Action**:

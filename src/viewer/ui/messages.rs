@@ -20,6 +20,7 @@ pub fn run(mut receiver: mpsc::Receiver<ViewerMessage>, handle: tokio::runtime::
         notes: HashMap::new(),
         commands: None,
         show_keys: ShowKeys::default(),
+        handle: handle.clone(),
     }));
     let (workspace_tx, mut workspace_rx) = mpsc::channel(8);
     let (show_tx, mut show_rx) = mpsc::channel(8);

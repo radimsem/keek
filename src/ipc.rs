@@ -455,4 +455,6 @@ pub struct EndedSession {
     pub actions: usize,
     pub frame: Option<PathBuf>,
     pub elapsed: Millis,
+    #[serde(default)]
+    pub saved_sign_ins: Option<String>,
 }

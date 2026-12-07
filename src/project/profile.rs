@@ -1,3 +1,4 @@
+use super::persist::{self, PersistPath};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -36,6 +37,9 @@ pub struct Profile {
     /// Session Window size. Without it, the window fills its Session Card slot above the Session Footer, so the Verification Video size follows the developer's monitor.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub window: Option<WindowSize>,
+    /// Paths under HOME, such as .config/chromium, that keep their contents between this Project's Agent Sessions. They can hold real sign-ins. List .local/share/keyrings beside an app that keeps secrets in the keyring.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub persist: Vec<String>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -113,7 +117,14 @@ impl Profile {
                 ));
             }
         }
-        None
+        persist::problem(&self.persist)
+    }
+
+    pub fn persist_paths(&self) -> Vec<PersistPath> {
+        self.persist
+            .iter()
+            .filter_map(|raw| PersistPath::parse(raw).ok())
+            .collect()
     }
 
     pub fn parse(path: &Path, text: &str) -> Result<Self, ProfileError> {
@@ -194,6 +205,25 @@ mod tests {
 
     fn parse(text: &str) -> Result<Profile, ProfileError> {
         Profile::parse(Path::new("/config/demo.toml"), text)
+    }
+
+    #[test]
+    fn a_profile_keeps_its_persist_paths_and_names_a_bad_one_with_the_file() {
+        let profile =
+            parse("start = \"x\"\npersist = [\".config/chromium\", \".local/share/keyrings\"]")
+                .unwrap();
+        assert_eq!(profile.persist_paths().len(), 2);
+        assert!(parse("start = \"x\"").unwrap().persist.is_empty());
+        let error = parse("start = \"x\"\npersist = [\"/home/me/.config\"]")
+            .unwrap_err()
+            .to_string();
+        for words in [
+            "/config/demo.toml",
+            "set_project_profile",
+            "\"/home/me/.config\"",
+        ] {
+            assert!(error.contains(words), "{error}");
+        }
     }
 
     #[test]

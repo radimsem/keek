@@ -35,6 +35,7 @@ fn info(slot: usize) -> crate::viewer::SessionInfo {
             width: 560,
             height: 384,
         }),
+        import: None,
     }
 }
 

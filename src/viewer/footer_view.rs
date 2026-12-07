@@ -2,6 +2,7 @@ use crate::{
     checklist::Mark,
     ipc::{ControlState, HostShortcuts, SessionSnapshot, SessionState, TakeoverPhase},
     reminder::THRESHOLD,
+    sign_ins::availability::ImportEntry,
     timeline::CheckOutcome,
 };
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -118,6 +119,7 @@ pub struct CheckedView {
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FooterButton {
+    ImportSignIn,
     TakeControl,
     StepAway,
     Resume,
@@ -129,6 +131,7 @@ pub enum FooterButton {
 impl FooterButton {
     pub fn text(self) -> &'static str {
         match self {
+            Self::ImportSignIn => "Import sign-in",
             Self::TakeControl => "Take control",
             Self::StepAway => "Step away",
             Self::Resume => "Resume",
@@ -170,6 +173,8 @@ pub struct FooterView {
     pub button: Option<FooterButton>,
     pub shortcuts: Vec<(FooterButton, Shortcut)>,
     pub buttons: Vec<FooterButton>,
+    /// Why Import sign-in is disabled, when it shows but can't run.
+    pub import_block: Option<String>,
     pub takeover: Option<Takeover>,
 }
 pub(super) fn is_paused(snapshot: &SessionSnapshot) -> bool {
@@ -257,7 +262,7 @@ pub fn for_session(
                 SessionEnd::Verdict(Verdict::PartlyVerified) => StateLabel::PartlyVerified,
                 SessionEnd::Incomplete(_) => StateLabel::Incomplete,
             };
-            let detail = match &ended.end {
+            let mut detail = match &ended.end {
                 SessionEnd::Verdict(Verdict::Pass) => match &ended.verification {
                     Some(_) => format!(
                         "{} video · {} action{}",
@@ -317,6 +322,12 @@ pub fn for_session(
                     detail
                 }
             };
+            if ended.saved_sign_ins.is_some() {
+                if !detail.is_empty() {
+                    detail.push_str(" · ");
+                }
+                detail.push_str("saved sign-ins");
+            }
             (label, detail, "Ran")
         }
         SessionState::Opening => (
@@ -358,8 +369,9 @@ pub fn for_session(
             ControlState::Verifier => {}
             ControlState::HelpRequest { reason, start_ms } => {
                 label = StateLabel::NeedsYou;
+                // The wait goes first so a long reason, not the wait, takes the ellipsis.
                 detail = format!(
-                    "{reason} · waiting {}",
+                    "Waiting {} · {reason}",
                     duration(seconds.saturating_sub(start_ms.0 / 1000))
                 );
             }
@@ -463,6 +475,10 @@ pub fn for_session(
             counts[0], counts[1], counts[2], counts[3]
         ),
     });
+    let import = info
+        .import
+        .as_ref()
+        .filter(|_| snapshot.state == SessionState::Open);
     FooterView {
         project: info.project.clone(),
         branch: info
@@ -489,18 +505,29 @@ pub fn for_session(
                 buttons.push(FooterButton::Dismiss);
                 buttons
             }
-            SessionState::Open => match takeover {
-                Some(Takeover::Running) => vec![FooterButton::StepAway, FooterButton::Done],
-                Some(Takeover::Paused) => vec![FooterButton::Resume, FooterButton::Done],
-                None => button.into_iter().collect(),
-            },
+            SessionState::Open => import
+                .map(|_| FooterButton::ImportSignIn)
+                .into_iter()
+                .chain(match takeover {
+                    Some(Takeover::Running) => vec![FooterButton::StepAway, FooterButton::Done],
+                    Some(Takeover::Paused) => vec![FooterButton::Resume, FooterButton::Done],
+                    None => button.into_iter().collect(),
+                })
+                .collect(),
             SessionState::Opening | SessionState::Closing | SessionState::Rendering { .. } => {
                 button.into_iter().collect()
             }
         },
+        import_block: import.and_then(|entry| match entry {
+            ImportEntry::Open(_) => None,
+            ImportEntry::Blocked(block) => Some(block.message()),
+        }),
         takeover,
     }
 }
+#[cfg(test)]
+#[path = "footer_view_import_tests.rs"]
+mod import_tests;
 #[cfg(test)]
 #[path = "footer_view_step_away_tests.rs"]
 mod step_away_tests;

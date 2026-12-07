@@ -21,6 +21,7 @@ pub async fn spec(
     let credentials = opening.credentials.clone();
     let test_files = opening.test_files.clone();
     let profile = opening.profile.clone();
+    let sign_ins = opening.sign_ins.clone();
     tokio::task::spawn_blocking(move || {
         let mut spec = SandboxSpec::from_env(&root, &driver)?;
         spec.credentials = credentials;
@@ -28,6 +29,8 @@ pub async fn spec(
         spec.project = project;
         spec.worktree = worktree;
         spec.profile = profile;
+        spec.sign_ins = sign_ins;
+        spec.browser = crate::sign_ins::session_browser(&spec.home);
         Ok(spec)
     })
     .await
@@ -171,6 +174,7 @@ mod retention_tests {
         let name = "app_12-00-00".parse().unwrap();
         let folder = SessionFolder::new(root.path(), &name);
         let opening = Opening {
+            sign_ins: None,
             test_files: None,
             placement: crate::compositor::Placement {
                 initial: crate::compositor::WindowSpot::Shown { x: 0, y: 0 },

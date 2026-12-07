@@ -45,6 +45,7 @@ fn long_view() -> verdict_view::PanelView {
             comment: Some("x".repeat(400)),
             tick: Tick::Failed,
         }],
+        note: None,
     }
 }
 fn assert_fits(panel: &gtk::Box, geometry: crate::slots::CardGeometry, tallest: i32) {

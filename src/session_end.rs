@@ -25,6 +25,21 @@ impl Actor {
             tracing::error!(?scrub, "could not scrub the retained Action Log");
         }
     }
+    /// The domains or paths the Evidence names, or None when the session has no saved sign-ins.
+    pub(super) async fn sign_ins_subject(&self) -> Option<String> {
+        let sign_ins = self.sign_ins.clone()?;
+        let paths = sign_ins.paths_subject();
+        match tokio::task::spawn_blocking(move || sign_ins.subject()).await {
+            Ok(Ok(subject)) => Some(subject),
+            error => {
+                tracing::warn!(
+                    ?error,
+                    "could not read the imported domains, so the Evidence names the kept paths"
+                );
+                Some(paths)
+            }
+        }
+    }
     pub(super) async fn remove_cancelled_folder(&self) {
         let folder = self.folder.root().to_owned();
         let result = tokio::task::spawn_blocking(move || std::fs::remove_dir_all(folder)).await;
@@ -110,6 +125,7 @@ impl Actor {
             &self.name,
         )
         .await;
+        let saved_sign_ins = self.sign_ins_subject().await;
         let mut card = crate::ipc::EndedSession {
             end: end.clone(),
             revision: self.revision.clone(),
@@ -130,6 +146,7 @@ impl Actor {
                 .count(),
             frame: frame.clone(),
             elapsed,
+            saved_sign_ins: saved_sign_ins.clone(),
         };
         let response = match written {
             Err(e) => refusal(e),
@@ -193,15 +210,10 @@ impl Actor {
                         )
                     })
                     .unwrap_or(Millis(0));
-                match crate::session_evidence::file(
-                    self.into(),
-                    end,
-                    videos,
-                    summary,
-                    edited,
-                    timeline,
-                )
-                .await
+                let mut inputs = crate::session_evidence::Inputs::from(self);
+                inputs.profile = inputs.profile.with_saved_sign_ins(saved_sign_ins);
+                match crate::session_evidence::file(inputs, end, videos, summary, edited, timeline)
+                    .await
                 {
                     Ok(value) => {
                         card.verification = value["evidence"]["verification"]

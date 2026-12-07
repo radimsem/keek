@@ -1,7 +1,9 @@
 use super::*;
 
-fn spec() -> SandboxSpec {
+pub(super) fn spec() -> SandboxSpec {
     SandboxSpec {
+        sign_ins: None,
+        browser: None,
         test_files: None,
         credentials: Default::default(),
         project: "demo".into(),
@@ -118,6 +120,8 @@ fn the_sandbox_preserves_the_network_and_namespace_argument_order() {
         "--unshare-pid",
         "--unshare-ipc",
         "--unshare-uts",
+        "--hostname",
+        "keek",
         "--die-with-parent",
         "--new-session",
         "--clearenv",

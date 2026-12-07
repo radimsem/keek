@@ -110,7 +110,15 @@ mod tests {
             .collect();
         assert_eq!(
             properties,
-            ["env", "install", "ports", "start", "toolchain", "window"]
+            [
+                "env",
+                "install",
+                "persist",
+                "ports",
+                "start",
+                "toolchain",
+                "window"
+            ]
         );
         assert_eq!(
             schema["properties"]["toolchain"]["additionalProperties"],
