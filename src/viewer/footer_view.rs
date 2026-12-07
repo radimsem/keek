@@ -369,8 +369,9 @@ pub fn for_session(
             ControlState::Verifier => {}
             ControlState::HelpRequest { reason, start_ms } => {
                 label = StateLabel::NeedsYou;
+                // The wait goes first so a long reason, not the wait, takes the ellipsis.
                 detail = format!(
-                    "{reason} · waiting {}",
+                    "Waiting {} · {reason}",
                     duration(seconds.saturating_sub(start_ms.0 / 1000))
                 );
             }

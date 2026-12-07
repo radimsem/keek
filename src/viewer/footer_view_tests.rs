@@ -33,7 +33,7 @@ mod tests {
         };
         let view = render(&s, 25, true);
         assert_eq!(view.label.text(), "Needs you");
-        assert_eq!(view.detail, "2FA code · waiting 0:24");
+        assert_eq!(view.detail, "Waiting 0:24 · 2FA code");
         assert_eq!(view.button, Some(FooterButton::TakeControl));
     }
     #[test]
