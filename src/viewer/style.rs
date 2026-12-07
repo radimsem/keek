@@ -22,10 +22,10 @@ pub fn picker_style(theme: &Theme) -> String {
          .picker-panel {{margin:20px 24px;}}
          .picker-title {{font-size:15px;font-weight:700;}}
          .sign-in-picker .cursor {{font-size:14px;}}
-         .picker-description {{font-size:13px;color:{dim};}}
-         button.picker-browser {{min-height:44px;padding:0 14px;border-radius:6px;font-weight:400;color:{foreground};background:mix({background},{control},0.25);border:1px solid alpha({active},0.35);}}
+         .picker-description {{font-size:13px;line-height:18px;color:{dim};}}
+         button.picker-browser {{min-height:42px;padding:0 14px;border-radius:6px;font-weight:400;color:{foreground};background:mix({background},{control},0.35);border:1px solid alpha({active},0.35);}}
          button.picker-browser:hover {{border-color:alpha({active},0.7);}}
-         button.picker-browser.selected {{background:{control};border-color:{active};}}
+         button.picker-browser.selected {{background:mix({background},{control},0.8);border-color:{active};}}
          .picker-radio {{min-width:6px;min-height:6px;padding:2px;border:2px solid {dim};border-radius:999px;}}
          .picker-radio-dot {{min-width:6px;min-height:6px;border-radius:999px;}}
          .selected .picker-radio {{border-color:{accent};}}
@@ -33,21 +33,21 @@ pub fn picker_style(theme: &Theme) -> String {
          .picker-tag {{padding:1px 7px;border:1px solid alpha({accent},0.65);border-radius:999px;color:{blue_text};font-size:11px;}}
          entry.picker-filter {{min-height:34px;padding:0 12px;border:1px solid alpha({foreground},0.4);border-radius:6px;background:alpha({foreground},0.04);color:{foreground};box-shadow:none;outline:none;}}
          entry.picker-filter:focus-within {{border-color:{accent};}}
-         entry.picker-filter image {{color:{dim};margin-right:4px;}}
+         entry.picker-filter image {{-gtk-icon-size:13px;color:{dim};margin-right:10px;}}
          entry.picker-filter placeholder {{color:{dim};}}
          .picker-list {{border:1px solid {border};border-radius:6px;}}
-         button.picker-domain {{min-height:40px;padding:0 14px;border:0;border-bottom:1px solid alpha({border},0.6);border-radius:0;font-weight:400;color:{foreground};background:transparent;}}
+         button.picker-domain {{min-height:39px;padding:0 14px;border:0;border-bottom:1px solid alpha({border},0.6);border-radius:0;font-weight:400;color:{foreground};background:transparent;}}
          button.picker-domain:last-child {{border-bottom:0;}}
          button.picker-domain:hover {{background:alpha({foreground},0.04);}}
          button.picker-domain.picked {{background:alpha({accent},0.10);}}
-         .picker-check {{min-width:10px;min-height:10px;border:2px solid {dim};border-radius:3px;}}
+         .picker-check {{min-width:10px;min-height:10px;border:1.5px solid {dim};border-radius:3px;}}
          .picker-tick {{color:transparent;}}
          .picked .picker-check {{background:{accent};border-color:{accent};}}
          .picked .picker-tick {{color:{ink};}}
          .picked .picker-host {{font-weight:700;}}
          .picker-tnum {{font-feature-settings:'tnum';}}
          .picker-list-note {{margin:12px 14px;}}
-         .picker-footnote {{color:{dim};}}
+         .picker-footnote {{line-height:18px;color:{dim};}}
          .picker-footnote.imported, .picker-footnote.failed, .picker-reason {{color:{foreground};}}
          button.picker-cta {{padding:0 22px;border:0;background:{accent};color:{ink};}}
          button.picker-cta:hover {{background:mix({accent},{foreground},0.15);}}

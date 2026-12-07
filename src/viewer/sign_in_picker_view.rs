@@ -12,7 +12,7 @@ const DESCRIPTION: &str =
 const FOOTNOTE: &str = "Only picked domains are copied, into a folder only you can read. keek deletes saved sign-ins that go unused for 30 days. The Verification Video may show the signed-in account.";
 const DEFAULT_TAG: &str = "Omarchy default";
 const LOADING: &str = "Reading the cookie store.";
-const NO_PROFILES: &str = "keek found no browser profile with cookies on this computer. Sign in with Chromium, Chrome, Brave, Edge, or Firefox, then open Import sign-in again.";
+const NO_PROFILES: &str = "keek found no browser profile with cookies on this computer. Sign in to a site in Chromium, Chrome, Brave, Edge, or Firefox, then open Import sign-in again.";
 const NO_COOKIES: &str = "This profile has no cookies.";
 
 /// A host profile's domains, read once when the picker opens.

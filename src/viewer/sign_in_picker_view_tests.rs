@@ -219,7 +219,7 @@ fn without_any_host_profile_the_list_says_where_cookies_come_from() {
     assert_eq!(
         view.list_note.as_deref(),
         Some(
-            "keek found no browser profile with cookies on this computer. Sign in with Chromium, Chrome, Brave, Edge, or Firefox, then open Import sign-in again."
+            "keek found no browser profile with cookies on this computer. Sign in to a site in Chromium, Chrome, Brave, Edge, or Firefox, then open Import sign-in again."
         )
     );
 }
