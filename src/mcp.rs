@@ -39,7 +39,7 @@ struct KeekServer {
 fn own_tools() -> Vec<Tool> {
     [
         ("keek_status","Report the keek daemon's version, build timestamp in UTC, pid and open Agent Session count.",json!({"type":"object","properties":{}})),
-        ("open_session","Open an Agent Session for a Verifier once its desktop is ready. Returns credentials as Test Credential names; use ${NAME} in tool arguments. Returns files as Test File names under /keek/files, and more_files as the count of names left off.",json!({"type":"object","properties":{"project":{"type":"string"},"worktree":{"type":"string"},"goal":{"type":"string"},"checks":{"type":"array","items":{"type":"string"}}},"required":["project","worktree","goal","checks"]})),
+        ("open_session","Open an Agent Session for a Verifier once its desktop is ready. When every place holds a running session, it waits for one with progress, for up to 30 minutes. Returns credentials as Test Credential names; use ${NAME} in tool arguments. Returns files as Test File names under /keek/files, and more_files as the count of names left off.",json!({"type":"object","properties":{"project":{"type":"string"},"worktree":{"type":"string"},"goal":{"type":"string"},"checks":{"type":"array","items":{"type":"string"}}},"required":["project","worktree","goal","checks"]})),
         ("add_check","Add a Check found while verifying.",json!({"type":"object","properties":{"session":{"type":"string"},"text":{"type":"string"}},"required":["session","text"]})),
         ("mark_check","Mark a Check passed, failed or skipped. Failed and skipped need a one-line comment. Mark each Check as soon as you observe it so its time points to the observation.",json!({"type":"object","properties":{"session":{"type":"string"},"check":{"type":"integer"},"outcome":{"type":"string","enum":["passed","failed","skipped"]},"comment":{"type":"string"}},"required":["session","check","outcome"]})),
         ("request_help","Raise a Help Request with a reason shown to the developer. This call can block until the developer finishes a Takeover. The result starts with a note and a fresh screenshot to read before acting.",json!({"type":"object","properties":{"session":{"type":"string"},"reason":{"type":"string","minLength":1,"maxLength":HELP_REASON_MAX_CHARS}},"required":["session","reason"]})),
@@ -114,7 +114,10 @@ impl ServerHandler for KeekServer {
             Err(message) => return Ok(tool_error(message).into()),
         };
         let can_wait = can_wait(&request);
-        let withdrawable = matches!(request, Request::RequestHelp { .. });
+        let withdrawable = matches!(
+            request,
+            Request::OpenSession { .. } | Request::RequestHelp { .. }
+        );
         let cancelled = async {
             if withdrawable {
                 context.ct.cancelled().await;
