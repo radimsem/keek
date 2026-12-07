@@ -200,7 +200,7 @@ impl Compositor for HostCompositor {
     }
 }
 
-fn check_eval(output: String) -> Result<(), ProcessError> {
+pub(crate) fn check_eval(output: String) -> Result<(), ProcessError> {
     if output.trim() == "ok" {
         Ok(())
     } else {

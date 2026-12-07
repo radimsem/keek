@@ -13,6 +13,7 @@ use crate::timeline_close::CloseRecord;
 pub mod list_state;
 pub mod present;
 mod scan;
+pub mod workspace;
 
 #[cfg(test)]
 mod list_state_tests;
