@@ -214,7 +214,7 @@ impl Actor {
                         )
                     })
                     .unwrap_or(Millis(0));
-                let mut inputs = crate::session_evidence::Inputs::from(&*self);
+                let mut inputs = crate::session_evidence::Inputs::at_end(self, elapsed);
                 inputs.profile = inputs.profile.with_saved_sign_ins(saved_sign_ins);
                 match crate::session_evidence::file(inputs, end, videos, summary, edited, timeline)
                     .await

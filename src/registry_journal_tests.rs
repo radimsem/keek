@@ -94,6 +94,9 @@ async fn recovery_files_marked_checks_without_a_verdict_and_removes_the_journal(
     )
     .unwrap();
     assert_eq!(filed.events(), journaled);
+    assert!(filed.close_record().is_some_and(|close| {
+        close.ended_at >= close.opened_at && close.ran() == journal.timeline.span_end()
+    }));
     assert!(
         !h.directory
             .path()

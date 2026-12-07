@@ -1,15 +1,20 @@
-use crate::checklist::{Mark, SessionEnd};
+use crate::attempts::{self, Attempt};
+use crate::checklist::{Mark, SessionEnd, Verdict};
 use crate::editor::{EditError, EditPlan};
 use crate::report::{IdentityTimeMap, ReportInputs, VideoTimeMap};
 use crate::session::Actor;
+use crate::timeline::{Millis, SessionTimeline};
+use crate::timeline_close::{self, CloseInputs, SignIns};
 use serde_json::{Value, json};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 pub struct Inputs {
     pub folder: PathBuf,
     pub project: String,
     pub name: String,
     pub started: chrono::DateTime<chrono::Local>,
+    pub ended: chrono::DateTime<chrono::Local>,
+    pub sign_ins: SignIns,
     pub goal: String,
     pub revision: crate::revision::Revision,
     pub profile: crate::report::ProfileSummary,
@@ -18,13 +23,18 @@ pub struct Inputs {
     pub action_log: crate::evidence::ActionLog,
     pub actions_error: Option<String>,
 }
-impl From<&Actor> for Inputs {
-    fn from(actor: &Actor) -> Self {
+impl Inputs {
+    pub fn at_end(actor: &Actor, elapsed: Millis) -> Self {
         Self {
             folder: actor.folder.root().to_owned(),
             project: actor.project.clone(),
             name: actor.name.to_string(),
             started: actor.started,
+            ended: actor.started + chrono::TimeDelta::milliseconds(elapsed.0 as i64),
+            sign_ins: match &actor.sign_ins {
+                Some(_) => SignIns::Used,
+                None => SignIns::Unused,
+            },
             goal: actor.goal.clone(),
             revision: actor.revision.clone(),
             profile: crate::report::ProfileSummary::new(&actor.profile, &actor.toolchains)
@@ -37,13 +47,24 @@ impl From<&Actor> for Inputs {
         }
     }
 }
+
+fn next_attempt(videos: &Path, project: &str, branch: Option<&str>) -> Option<Attempt> {
+    let index = videos.join("keek").join(project).join("index.md");
+    let text = match std::fs::read_to_string(index) {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(_) => return None,
+    };
+    attempts::count(&text, branch).map(|number| Attempt(number.0 + 1))
+}
+
 pub async fn file(
     input: Inputs,
     end: SessionEnd,
     videos: Result<PathBuf, String>,
     summary: String,
     edited: Result<EditPlan, EditError>,
-    timeline: &crate::timeline::SessionTimeline,
+    timeline: &SessionTimeline,
 ) -> Result<Value, String> {
     let (failure, mut value) = match &end {
         SessionEnd::Verdict(verdict) => (
@@ -62,6 +83,8 @@ pub async fn file(
         project,
         name: session,
         started,
+        ended,
+        sign_ins,
         goal,
         revision,
         profile,
@@ -82,13 +105,38 @@ pub async fn file(
             json!({"id":c.id,"text":c.text,"added":c.added,"outcome":outcome,"comment":comment})
         })
         .collect();
-    let timeline_events = timeline.events().to_vec();
+    let mut timeline = timeline.clone();
     let (filed, actions_error) = tokio::task::spawn_blocking(move || {
         let identity = IdentityTimeMap;
         let time_map: &dyn VideoTimeMap = match &edited {
             Ok(plan) => plan,
             Err(_) => &identity,
         };
+        if let Ok(videos) = &videos {
+            let attempt = if matches!(end, SessionEnd::Verdict(Verdict::NeedsFixes)) {
+                next_attempt(videos, &project, revision.branch.as_deref())
+            } else {
+                None
+            };
+            timeline.record_close(timeline_close::build(CloseInputs {
+                goal: &goal,
+                revision: &revision,
+                opened_at: started,
+                ended_at: ended,
+                checks: &checks,
+                time_map,
+                notes: timeline_close::notes(&end, attempt, sign_ins),
+            }));
+            // Write the close record before scrubbing so its metadata is masked too.
+            let temporary = folder.join("timeline.json.tmp");
+            serde_json::to_vec_pretty(&timeline)
+                .map_err(std::io::Error::from)
+                .and_then(|bytes| crate::session_folder::write_new(&temporary, &bytes))
+                .and_then(|()| std::fs::rename(temporary, folder.join("timeline.json")))
+                .map_err(|error| {
+                    format!("Could not write the Session Timeline in {}. {error}. Check the session folder before retrying.", folder.display())
+                })?;
+        }
         let actions_error = crate::credential_scrub::scrub_folder(&credentials, &folder)
             .err()
             .map(|error| {
@@ -111,7 +159,7 @@ pub async fn file(
             started,
             action_log,
             &ReportInputs {
-                timeline_events: &timeline_events,
+                timeline_events: timeline.events(),
                 session: &session,
                 goal: &goal,
                 revision: &revision,
