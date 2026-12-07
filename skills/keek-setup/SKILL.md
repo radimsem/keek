@@ -23,6 +23,7 @@ The profile is one TOML table. Only `start` is required. `set_project_profile` t
 install = "pnpm install --frozen-lockfile"
 start = "pnpm dev --host 127.0.0.1 --port 5173"
 ports = [5432]
+persist = [".config/chromium", ".local/share/keyrings"]
 
 [toolchain]
 node = "24"

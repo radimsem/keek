@@ -3,6 +3,7 @@ mod files;
 mod key;
 pub(crate) mod layer;
 mod layer_retention;
+pub mod persist;
 mod profile;
 mod profile_file;
 mod submodules;
@@ -11,6 +12,7 @@ pub use files::{ProjectFiles, check_git_root};
 pub use key::ProjectKey;
 pub use layer::{InstallFuture, Installer, ensure_layer};
 pub use layer_retention::LayerLease;
+pub use persist::PersistPath;
 pub use profile::{
     HostPort, Profile, ProfileError, WindowSize, profile_path, read_project_profile,
 };
