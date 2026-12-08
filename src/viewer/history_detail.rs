@@ -3,8 +3,9 @@ use std::path::{Path, PathBuf};
 use chrono::NaiveDate;
 use gtk4::{self as gtk, prelude::*};
 
-use super::evidence_open::{DefaultApp, Evidence, OpenError, open_path};
+use super::evidence_open::{DefaultApp, Evidence, open_path};
 use super::history_list::{label, tone_class, verdict_glyph, wrapping};
+use super::history_note::Note;
 use super::history_style::paint;
 use super::theme::Theme;
 use crate::history::play::{self, HostLauncher};
@@ -18,7 +19,7 @@ use crate::timeline_close::{CloseRecord, ClosedCheck};
 pub(super) struct Detail {
     pub root: gtk::Box,
     pub actions: gtk::Box,
-    pub note: gtk::Label,
+    note: Note,
     content: gtk::Box,
     theme: Theme,
     today: NaiveDate,
@@ -40,8 +41,8 @@ impl Detail {
         root.append(&scroller);
         let note = wrapping("", &["history-note"]);
         note.set_selectable(true);
-        note.set_visible(false);
         root.append(&note);
+        let note = Note::new(note);
         let actions = gtk::Box::new(gtk::Orientation::Horizontal, 10);
         actions.set_halign(gtk::Align::End);
         root.append(&actions);
@@ -62,8 +63,7 @@ impl Detail {
                 parent.remove(&child);
             }
         }
-        self.note.set_text("");
-        self.note.set_visible(false);
+        self.note.reset();
         let Some(entry) = entry else { return };
         self.fill_actions(entry);
         self.content.append(&self.header(entry));
@@ -155,7 +155,7 @@ impl Detail {
                         Path::exists,
                         &HostLauncher,
                         &DefaultApp,
-                        outcome(&note),
+                        note.outcome(),
                     );
                 });
                 line.append(&button);
@@ -192,8 +192,7 @@ impl Detail {
                 button.display().clipboard().set_text(&paths.join("\n"));
                 let count = paths.len();
                 let noun = if count == 1 { "path" } else { "paths" };
-                note.set_text(&format!("Copied {count} {noun}."));
-                note.set_visible(true);
+                note.say(&format!("Copied {count} {noun}."));
             });
             self.actions.append(&copy);
         }
@@ -206,7 +205,7 @@ impl Detail {
                 &path,
                 Path::exists,
                 &DefaultApp,
-                outcome(&note),
+                note.outcome(),
             );
         });
         self.actions.append(&folder);
@@ -220,7 +219,7 @@ impl Detail {
                     &video,
                     Path::exists,
                     &DefaultApp,
-                    outcome(&note),
+                    note.outcome(),
                 );
             });
             self.actions.append(&play);
@@ -252,21 +251,6 @@ fn kind_label(kind: EvidenceKind) -> &'static str {
     }
 }
 
-/// Shows a failed open on the note, and clears the note after a success.
-fn outcome(note: &gtk::Label) -> impl FnOnce(Result<(), OpenError>) + 'static {
-    let note = note.clone();
-    move |result| match result {
-        Ok(()) => {
-            note.set_text("");
-            note.set_visible(false);
-        }
-        Err(error) => {
-            note.set_text(&error.to_string());
-            note.set_visible(true);
-        }
-    }
-}
-
 fn evidence_for(kind: EvidenceKind) -> Evidence {
     match kind {
         EvidenceKind::VerificationVideo | EvidenceKind::RawRecording => Evidence::Video,
@@ -275,7 +259,7 @@ fn evidence_for(kind: EvidenceKind) -> Evidence {
     }
 }
 
-fn evidence_row(file: &EvidenceFile, note: &gtk::Label) -> gtk::Box {
+fn evidence_row(file: &EvidenceFile, note: &Note) -> gtk::Box {
     let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
     row.add_css_class("history-evidence-row");
     let kind = label(kind_label(file.kind), &["bold"]);
@@ -303,7 +287,7 @@ fn evidence_row(file: &EvidenceFile, note: &gtk::Label) -> gtk::Box {
     open.set_valign(gtk::Align::Center);
     let (evidence, path, note) = (evidence_for(file.kind), file.path.clone(), note.clone());
     open.connect_clicked(move |_| {
-        open_path(evidence, &path, Path::exists, &DefaultApp, outcome(&note));
+        open_path(evidence, &path, Path::exists, &DefaultApp, note.outcome());
     });
     row.append(&open);
     row

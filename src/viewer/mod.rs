@@ -16,6 +16,7 @@ pub mod footer_view;
 pub mod history_app;
 mod history_detail;
 mod history_list;
+mod history_note;
 mod history_style;
 mod missing_card;
 mod paused_card;
