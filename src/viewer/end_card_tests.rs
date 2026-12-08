@@ -45,6 +45,7 @@ fn long_view() -> verdict_view::PanelView {
             comment: Some("x".repeat(400)),
             tick: Tick::Failed,
         }],
+        added_note: None,
         note: None,
     }
 }

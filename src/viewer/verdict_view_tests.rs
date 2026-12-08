@@ -61,7 +61,11 @@ fn pass_shows_revision_passed_tally_and_added_checks() {
     assert_eq!(v.title, "Pass");
     assert_eq!(v.subtitle, "Verified fix/17-login-redirect at e4f09b2");
     assert_eq!(v.tally, "1 passed");
-    assert!(v.rows[0].added);
+    assert!(!v.rows[0].added);
+    assert_eq!(
+        v.added_note.as_deref(),
+        Some("Its only Check added by the Verifier")
+    );
     assert_eq!(v.rows[0].tick, super::super::footer_view::Tick::Passed);
     assert_eq!(v.rows[0].comment, None);
 }
@@ -165,4 +169,31 @@ fn the_verdict_panel_ends_with_the_saved_sign_ins_line_and_keeps_its_tone() {
     assert_eq!(v.tone, plain.tone);
     assert_eq!(v.icon, plain.icon);
     assert_eq!(v.tally, plain.tally);
+}
+#[test]
+fn a_mixed_checklist_tags_only_the_checks_the_verifier_added() {
+    let mut s = ended(SessionEnd::Verdict(Verdict::Pass));
+    let mut planned = s.checks[0].clone();
+    planned.id = CheckId(2);
+    planned.added = false;
+    s.checks.push(planned);
+    let v = for_snapshot(&s).unwrap();
+    assert_eq!(
+        v.rows.iter().map(|row| row.added).collect::<Vec<_>>(),
+        [true, false]
+    );
+    assert_eq!(v.added_note, None);
+}
+#[test]
+fn when_the_verifier_added_every_check_the_panel_says_so_once() {
+    let mut s = ended(SessionEnd::Verdict(Verdict::Pass));
+    let mut second = s.checks[0].clone();
+    second.id = CheckId(2);
+    s.checks.push(second);
+    let v = for_snapshot(&s).unwrap();
+    assert!(v.rows.iter().all(|row| !row.added));
+    assert_eq!(
+        v.added_note.as_deref(),
+        Some("All 2 Checks added by the Verifier")
+    );
 }

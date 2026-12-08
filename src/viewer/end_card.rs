@@ -237,7 +237,10 @@ fn panel(
     panel.set_margin_end(16);
     panel.set_valign(gtk::Align::Center);
     panel.set_size_request(panel_width(view.mode, geometry), -1);
-    let header = gtk::Box::new(gtk::Orientation::Horizontal, 14);
+    // A grid keeps the tally level with the revision line when the added note adds a row.
+    let header = gtk::Grid::new();
+    header.set_column_spacing(14);
+    header.set_row_spacing(6);
     let words = gtk::Box::new(gtk::Orientation::Vertical, 6);
     let title = label(
         &view.title,
@@ -258,10 +261,16 @@ fn panel(
         words.append(&subtitle);
     }
     words.set_hexpand(true);
-    if matches!(view.mode, verdict_view::PanelMode::Ended) {
-        header.append(&icon(view.icon, &theme));
+    let column = if matches!(view.mode, verdict_view::PanelMode::Ended) {
+        header.attach(&icon(view.icon, &theme), 0, 0, 1, 1);
+        1
+    } else {
+        0
+    };
+    header.attach(&words, column, 0, 1, 1);
+    if let Some(added_note) = &view.added_note {
+        header.attach(&label(added_note, "panel-meta"), column, 1, 2, 1);
     }
-    header.append(&words);
     let tally = label(
         &view.tally,
         if matches!(view.mode, verdict_view::PanelMode::Rendering(_)) {
@@ -271,7 +280,7 @@ fn panel(
         },
     );
     tally.set_valign(gtk::Align::End);
-    header.append(&tally);
+    header.attach(&tally, column + 1, 0, 1, 1);
     panel.append(&header);
     let (progress, note) = if let verdict_view::PanelMode::Rendering(percent) = view.mode {
         let progress = gtk::ProgressBar::new();
@@ -290,7 +299,9 @@ fn panel(
             text.set_hexpand(true);
             heading.append(&text);
             if row.added {
-                heading.append(&label("added", "added-tag"));
+                let added = label("added", "added-tag");
+                added.set_valign(gtk::Align::Start);
+                heading.append(&added);
             }
             body.append(&heading);
             if let Some(comment) = row.comment {

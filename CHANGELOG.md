@@ -20,9 +20,11 @@ What changed in each keek release, for a person who uses it. The format follows 
 - Stop a session from the bar while it's opening to cancel setup without filing Evidence or counting an attempt.
 - When four sessions are running, a new verification waits for a place and opens as soon as one frees up, instead of being refused.
 - Switch sessions with Super+Ctrl+Alt+1 to Super+Ctrl+Alt+4, so Super+number keeps switching workspaces and the function row stays free. Remove the Super+1 to Super+4 snippet from your Hyprland config and add the new one from the viewer docs.
+- When the Verifier added every Check, the Verdict panel and History say so once instead of tagging each Check.
 
 ### Fixed
 
+- An "added" tag keeps its size beside a Check that wraps, instead of stretching to the Check's height.
 - A rail card shows its session's shortcut only once you have added the bind, so it never names a key that does nothing.
 
 - The Check in progress is now a blue-outlined tick with a dot in its centre, the same size as the other ticks, in place of a ring that sat off-centre.
