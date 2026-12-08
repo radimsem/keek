@@ -61,7 +61,7 @@ The record of every Action in an Agent Session and what it returned.
 _Avoid_: trajectory, trace, history
 
 **Session Timeline**:
-The timed record of an Agent Session's calls, Actions, Check marks, reminders to mark Checks, Help Requests and Takeovers, counted from the start of its Raw Recording. Times in the Verification Video and Verdict Report come from it.
+The timed record of an Agent Session's calls, Actions, Check marks, reminders to mark Checks, Help Requests and Takeovers, counted from the start of its Raw Recording. Times in the Verification Video and Verdict Report come from it. At close it also keeps the goal, branch and commit, each Check's text, comment and time in the Verification Video, when the session opened and ended, and its notes.
 _Avoid_: action history, activity graph, trace
 
 **Raw Recording**:
@@ -96,6 +96,10 @@ _Avoid_: auto-step, macro, shortcut
 The one Hyprland workspace that holds every Session Card.
 _Avoid_: agent desktop, grid, dashboard
 
+**History Workspace**:
+The Hyprland workspace beside the Agents Workspace that holds the full History view. It opens from the Bar Widget's History tab and holds no Session Cards.
+_Avoid_: history page, archive
+
 **Session Window**:
 The live window of one Agent Session's desktop on the developer's screen. It ignores the developer's input except during a Takeover.
 _Avoid_: viewer, tile, preview, nested window
@@ -129,11 +133,11 @@ Pausing a Takeover to use the developer's own desktop, for example to fetch a se
 _Avoid_: detach, suspend, leave
 
 **Bar Widget**:
-The Omarchy bar button that shows the open Agent Sessions as one dot each and switches to the Agents Workspace and back. It lives in the separate `radimsem/omarchy-keek` repository.
+The Omarchy bar button that shows the open Agent Sessions as one dot each and switches to the Agents Workspace and back. It shows whenever keek is installed: with no session open it is a dimmed keek glyph that opens the History tab. It lives in the separate `radimsem/omarchy-keek` repository.
 _Avoid_: tray icon, indicator, applet
 
 **Bar State**:
-The file the daemon publishes for the Bar Widget. It has one entry per Agent Session on the Agents Workspace, plus each open waiting for a place, and nothing when none is left.
+The file the daemon publishes for the Bar Widget. It has one entry per Agent Session on the Agents Workspace, plus each open waiting for a place. With none left the file is absent, which the Bar Widget reads as no sessions, not as no widget.
 _Avoid_: status file, bar feed
 
 ## Outcome

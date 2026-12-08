@@ -12,6 +12,8 @@ What changed in each keek release, for a person who uses it. The format follows 
 - keek's notifications show the keek logo.
 - The Verifier can hand routine steps to a fast Decision Model, such as TypeSafe's Jev, and keek acts only when the model is confident.
 - Keep a Project signed in between sessions: list the paths to keep under `persist` in its Project Profile, then sign in once during a Takeover or use Import sign-in to copy cookies for chosen domains from your browser. `keek sign-ins forget <project>` deletes them, and keek deletes them after 30 days unused.
+- See past sessions with `keek history`: each session's Verdict, goal, Checks with comments and Evidence files, filtered by Verdict or search, with Play at to jump to a Check in the video.
+- Sessions you close now keep their goal, Checks and how long they ran with their Evidence, so History can show them.
 
 ### Changed
 
