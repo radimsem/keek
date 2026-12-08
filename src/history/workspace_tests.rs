@@ -107,10 +107,9 @@ async fn entering_from_the_history_workspace_keeps_no_return_target() {
 #[tokio::test]
 async fn a_failed_hyprctl_is_an_error_the_window_opens_past() {
     let runner = Host::failing();
-    assert!(matches!(
-        enter(&runner).await,
-        Err(WorkspaceError::Hyprctl(_))
-    ));
+    let error = enter(&runner).await.unwrap_err();
+    assert!(matches!(error, WorkspaceError::Hyprctl(_)));
+    assert!(!error.to_string().contains(".."), "{error}");
     assert!(runner.evals().is_empty());
 }
 

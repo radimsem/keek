@@ -15,7 +15,7 @@ pub struct ReturnTarget(String);
 
 #[derive(Debug, thiserror::Error)]
 pub enum WorkspaceError {
-    #[error("Couldn't switch workspaces: {0}. The History window opens on this workspace.")]
+    #[error("Couldn't switch workspaces: {0} The History window opens on this workspace.")]
     Hyprctl(#[from] ProcessError),
 }
 
