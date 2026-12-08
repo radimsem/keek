@@ -110,6 +110,14 @@ pub(super) fn header() -> (gtk::Box, gtk::Label, gtk::Button) {
     (header, count, close)
 }
 
+/// The list pane while the first scan runs: the header and Close, nothing to list yet.
+pub(super) fn loading() -> (gtk::Box, gtk::Button) {
+    let root = pane_box();
+    let (header, _, close) = header();
+    root.append(&header);
+    (root, close)
+}
+
 /// The list pane when there is nothing to list: the videos folder is unknown or unreadable.
 pub(super) fn failed(message: &str) -> (gtk::Box, gtk::Button) {
     let root = pane_box();

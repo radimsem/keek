@@ -8,7 +8,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use chrono::NaiveDate;
-use gtk4::{self as gtk, glib, prelude::*};
+use gtk4::{self as gtk, gio, glib, prelude::*};
 
 use super::history_detail::Detail;
 use super::history_list::{self, ListPane};
@@ -35,6 +35,7 @@ pub fn run(
         target: RefCell::default(),
         window: RefCell::default(),
         pane: RefCell::default(),
+        load: RefCell::default(),
     });
     app.connect_activate(move |app| history.activate(app));
     // GTK would otherwise parse keek's own arguments.
@@ -50,6 +51,7 @@ struct History {
     window: RefCell<Option<gtk::ApplicationWindow>>,
     /// Owns the list pane: its widgets' handlers hold only weak references to it.
     pane: RefCell<Option<Rc<ListPane>>>,
+    load: RefCell<Option<glib::JoinHandle<()>>>,
 }
 
 impl History {
@@ -88,32 +90,15 @@ impl History {
         let today = chrono::Local::now().date_naive();
         let home = std::env::var_os("HOME").map(PathBuf::from);
         let detail = Rc::new(Detail::new(theme.clone(), today, home));
-        let (list, close, search) = match load(&self.keek_root, today) {
-            Ok((keek_root, state)) => {
-                let pane = ListPane::new(state, keek_root, today, theme, detail.clone());
-                let parts = (
-                    pane.root.clone(),
-                    pane.close.clone(),
-                    Some(pane.search.clone()),
-                );
-                *self.pane.borrow_mut() = Some(pane);
-                parts
-            }
-            Err(message) => {
-                let (pane, close) = history_list::failed(&message);
-                (pane, close, None)
-            }
-        };
-        root.append(&list);
+        // The scan reads every timeline in the window, so it runs off the main thread and
+        // the window shows, and takes Esc, while it reads.
+        let (loading, close) = history_list::loading();
+        close_on_click(&close, &window);
+        root.append(&loading);
         root.append(&detail.root);
         window.set_child(Some(&root));
+        self.load_list(&window, &loading, today, theme, detail);
 
-        let weak = window.downgrade();
-        close.connect_clicked(move |_| {
-            if let Some(window) = weak.upgrade() {
-                window.close();
-            }
-        });
         let keys = gtk::EventControllerKey::new();
         // Capture, so the search field never takes Esc first.
         keys.set_propagation_phase(gtk::PropagationPhase::Capture);
@@ -136,10 +121,60 @@ impl History {
             }
             glib::Propagation::Proceed
         });
-        if let Some(search) = search {
-            GtkWindowExt::set_focus(&window, Some(&search));
-        }
         window
+    }
+
+    fn load_list(
+        self: &Rc<Self>,
+        window: &gtk::ApplicationWindow,
+        loading: &gtk::Box,
+        today: NaiveDate,
+        theme: theme::Theme,
+        detail: Rc<Detail>,
+    ) {
+        let keek_root = self.keek_root.clone();
+        let (history, window, loading) =
+            (Rc::downgrade(self), window.downgrade(), loading.downgrade());
+        let task = glib::spawn_future_local(async move {
+            let loaded = gio::spawn_blocking(move || load(&keek_root, today))
+                .await
+                .unwrap_or_else(|_| {
+                    Err("Couldn't list sessions: the scan stopped before it finished. Run keek history again.".into())
+                });
+            let (Some(history), Some(window), Some(loading)) =
+                (history.upgrade(), window.upgrade(), loading.upgrade())
+            else {
+                return;
+            };
+            let Some(root) = loading.parent().and_downcast::<gtk::Box>() else {
+                return;
+            };
+            let (list, close, search) = match loaded {
+                Ok((keek_root, state)) => {
+                    let pane = ListPane::new(state, keek_root, today, theme, detail);
+                    let parts = (
+                        pane.root.clone(),
+                        pane.close.clone(),
+                        Some(pane.search.clone()),
+                    );
+                    *history.pane.borrow_mut() = Some(pane);
+                    parts
+                }
+                Err(message) => {
+                    let (pane, close) = history_list::failed(&message);
+                    (pane, close, None)
+                }
+            };
+            root.insert_child_after(&list, Some(&loading));
+            root.remove(&loading);
+            close_on_click(&close, &window);
+            if let Some(search) = search {
+                GtkWindowExt::set_focus(&window, Some(&search));
+            }
+        });
+        if let Some(previous) = self.load.replace(Some(task)) {
+            previous.abort();
+        }
     }
 
     fn leave(&self) {
@@ -151,6 +186,15 @@ impl History {
             eprintln!("{error}");
         }
     }
+}
+
+fn close_on_click(close: &gtk::Button, window: &gtk::ApplicationWindow) {
+    let weak = window.downgrade();
+    close.connect_clicked(move |_| {
+        if let Some(window) = weak.upgrade() {
+            window.close();
+        }
+    });
 }
 
 fn load(
