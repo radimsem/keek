@@ -373,3 +373,52 @@ fn scanning_ignores_symlinks_at_each_evidence_level() {
     );
     assert!(matches!(&entry.record, Record::Unreadable { reason } if reason.contains("missing")));
 }
+
+#[test]
+fn a_folder_the_developer_cannot_read_leaves_the_other_sessions_listed() {
+    use std::os::unix::fs::PermissionsExt;
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    put(
+        root,
+        "billing/2026-12-07/billing_14-03-22_pass_report.md",
+        b"r",
+    );
+    put(
+        root,
+        "billing/2026-12-07/billing_14-03-22_pass_actions/turn-1/a.json",
+        b"a",
+    );
+    put(
+        root,
+        "billing/2026-12-07/billing_14-03-22_pass_actions/turn-2/b.json",
+        b"b",
+    );
+    put(
+        root,
+        "billing/2026-12-06/billing_09-00-00_pass_report.md",
+        b"r",
+    );
+    put(
+        root,
+        "locked/2026-12-07/locked_10-00-00_pass_report.md",
+        b"r",
+    );
+    let locked = [
+        root.join("billing/2026-12-07/billing_14-03-22_pass_actions/turn-2"),
+        root.join("billing/2026-12-06"),
+        root.join("locked"),
+    ];
+    for folder in &locked {
+        fs::set_permissions(folder, fs::Permissions::from_mode(0o000)).unwrap();
+    }
+    let result = scan(root, ScanRange::Since(date(2026, 11, 1)));
+    for folder in &locked {
+        fs::set_permissions(folder, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
+    let scan = result.unwrap();
+    assert_eq!(scan.entries.len(), 1);
+    let actions = scan.entries[0].file(EvidenceKind::ActionLog).unwrap();
+    assert_eq!(actions.size, EvidenceSize::Files(1));
+}

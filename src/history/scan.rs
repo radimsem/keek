@@ -13,26 +13,30 @@ use super::{
 use crate::timeline::SessionTimeline;
 
 /// Reads the newest sessions first. A missing root is empty, and symlinks are ignored.
+/// Only the root itself can fail: a folder or file below it that can't be read is skipped,
+/// so one damaged session never hides the others.
 pub fn scan(keek_root: &Path, range: ScanRange) -> Result<Scan, HistoryError> {
     let mut scan = Scan::default();
-    if matches!(range, ScanRange::Newest(0))
-        || metadata(keek_root)?.is_none_or(|metadata| metadata.is_symlink())
-    {
+    let root = match fs::symlink_metadata(keek_root) {
+        Ok(metadata) => metadata,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(scan),
+        Err(source) => return Err(read_error(keek_root, source)),
+    };
+    if matches!(range, ScanRange::Newest(0)) || root.is_symlink() {
         return Ok(scan);
     }
 
     let mut days = BTreeMap::<NaiveDate, Vec<(String, PathBuf)>>::new();
-    for project_dir in read_dir(keek_root)? {
-        let project_dir = project_dir?;
+    let projects = fs::read_dir(keek_root).map_err(|source| read_error(keek_root, source))?;
+    for project_dir in projects.flatten() {
         let Ok(project) = project_dir.file_name().into_string() else {
             continue;
         };
         let project_path = project_dir.path();
-        if !metadata(&project_path)?.is_some_and(|metadata| metadata.is_dir()) {
+        if !metadata(&project_path).is_some_and(|metadata| metadata.is_dir()) {
             continue;
         }
-        for day_dir in read_dir(&project_path)? {
-            let day_dir = day_dir?;
+        for day_dir in listing(&project_path) {
             let name = day_dir.file_name();
             let Some(name) = name.to_str() else { continue };
             let Ok(date) = NaiveDate::parse_from_str(name, "%Y-%m-%d") else {
@@ -41,7 +45,7 @@ pub fn scan(keek_root: &Path, range: ScanRange) -> Result<Scan, HistoryError> {
             let path = day_dir.path();
             if name.len() != 10
                 || name != date.format("%Y-%m-%d").to_string()
-                || !metadata(&path)?.is_some_and(|metadata| metadata.is_dir())
+                || !metadata(&path).is_some_and(|metadata| metadata.is_dir())
             {
                 continue;
             }
@@ -56,7 +60,7 @@ pub fn scan(keek_root: &Path, range: ScanRange) -> Result<Scan, HistoryError> {
     for (date, folders) in days.into_iter().rev() {
         let mut day = Vec::new();
         for (project, folder) in folders {
-            day.extend(groups(&project, date, &folder)?);
+            day.extend(groups(&project, date, &folder));
         }
         day.sort_by(|left, right| {
             Reverse(left.sort_key)
@@ -69,7 +73,7 @@ pub fn scan(keek_root: &Path, range: ScanRange) -> Result<Scan, HistoryError> {
         for mut entry in day {
             for file in &mut entry.evidence {
                 if file.kind == EvidenceKind::ActionLog {
-                    file.size = EvidenceSize::Files(count_files(&file.path)?);
+                    file.size = EvidenceSize::Files(count_files(&file.path));
                 }
             }
             entry.evidence.sort_by_key(|file| file.kind);
@@ -83,21 +87,16 @@ pub fn scan(keek_root: &Path, range: ScanRange) -> Result<Scan, HistoryError> {
     Ok(scan)
 }
 
-fn groups(
-    project: &str,
-    date: NaiveDate,
-    folder: &Path,
-) -> Result<Vec<HistoryEntry>, HistoryError> {
+fn groups(project: &str, date: NaiveDate, folder: &Path) -> Vec<HistoryEntry> {
     let mut groups = BTreeMap::new();
-    for file in read_dir(folder)? {
-        let file = file?;
+    for file in listing(folder) {
         let name = file.file_name();
         let Some(name) = name.to_str() else { continue };
         let Some(parts) = parse_name(project, name) else {
             continue;
         };
         let path = file.path();
-        let Some(metadata) = metadata(&path)? else {
+        let Some(metadata) = metadata(&path) else {
             continue;
         };
         let size = match parts.kind {
@@ -134,7 +133,7 @@ fn groups(
             size,
         });
     }
-    Ok(groups.into_values().collect())
+    groups.into_values().collect()
 }
 
 struct FileName<'a> {
@@ -212,35 +211,25 @@ fn read_record(timeline: Option<&EvidenceFile>) -> Record {
     }
 }
 
-fn count_files(folder: &Path) -> Result<u64, HistoryError> {
-    let mut count = 0;
-    for entry in read_dir(folder)? {
-        let path = entry?.path();
-        if let Some(metadata) = metadata(&path)? {
-            if metadata.is_file() {
-                count += 1;
-            } else if metadata.is_dir() {
-                count += count_files(&path)?;
-            }
-        }
-    }
-    Ok(count)
+/// Counts the files keek can read; an unreadable turn folder counts as none.
+fn count_files(folder: &Path) -> u64 {
+    listing(folder)
+        .map(|entry| entry.path())
+        .map(|path| match metadata(&path) {
+            Some(metadata) if metadata.is_file() => 1,
+            Some(metadata) if metadata.is_dir() => count_files(&path),
+            Some(_) | None => 0,
+        })
+        .sum()
 }
 
-fn metadata(path: &Path) -> Result<Option<Metadata>, HistoryError> {
-    match fs::symlink_metadata(path) {
-        Ok(metadata) => Ok(Some(metadata)),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
-        Err(source) => Err(read_error(path, source)),
-    }
+fn metadata(path: &Path) -> Option<Metadata> {
+    fs::symlink_metadata(path).ok()
 }
 
-fn read_dir(
-    folder: &Path,
-) -> Result<impl Iterator<Item = Result<DirEntry, HistoryError>> + '_, HistoryError> {
-    fs::read_dir(folder)
-        .map(|entries| entries.map(|entry| entry.map_err(|source| read_error(folder, source))))
-        .map_err(|source| read_error(folder, source))
+/// The readable entries of `folder`, or none when it can't be read.
+fn listing(folder: &Path) -> impl Iterator<Item = DirEntry> {
+    fs::read_dir(folder).into_iter().flatten().flatten()
 }
 
 fn read_error(path: &Path, source: io::Error) -> HistoryError {
