@@ -62,19 +62,17 @@ impl FooterActions {
             if let Some(shortcut) = shortcut {
                 self.row.append(&keycaps(shortcut.keys()));
             }
-            let button = gtk::Button::with_label(if kind == FooterButton::Dismiss {
-                "×"
+            let button = if kind == FooterButton::Dismiss {
+                let button = gtk::Button::new();
+                button.set_child(Some(&close_cross()));
+                button.set_size_request(32, 32);
+                button.set_valign(gtk::Align::Center);
+                button
             } else {
-                kind.text()
-            });
-            button.set_size_request(
-                if kind == FooterButton::Dismiss {
-                    40
-                } else {
-                    -1
-                },
-                40,
-            );
+                let button = gtk::Button::with_label(kind.text());
+                button.set_size_request(-1, 40);
+                button
+            };
             match kind {
                 FooterButton::TakeControl => button.add_css_class("take-control"),
                 FooterButton::Done => button.add_css_class("done"),
@@ -105,6 +103,32 @@ impl FooterActions {
             shown.push((kind, shortcut, block));
         }
     }
+}
+
+/// The bar widget's close cross: a 12px box, a 1.6px round stroke, in the button's CSS colour.
+fn close_cross() -> gtk::DrawingArea {
+    let area = gtk::DrawingArea::new();
+    area.set_content_width(12);
+    area.set_content_height(12);
+    area.set_halign(gtk::Align::Center);
+    area.set_valign(gtk::Align::Center);
+    area.set_draw_func(|area, context, _, _| {
+        let color = area.color();
+        context.set_source_rgba(
+            color.red().into(),
+            color.green().into(),
+            color.blue().into(),
+            color.alpha().into(),
+        );
+        context.set_line_width(1.6);
+        context.set_line_cap(gtk::cairo::LineCap::Round);
+        context.move_to(2.0, 2.0);
+        context.line_to(10.0, 10.0);
+        context.move_to(10.0, 2.0);
+        context.line_to(2.0, 10.0);
+        let _ = context.stroke();
+    });
+    area
 }
 
 pub(super) fn keycaps<'a>(keys: impl IntoIterator<Item = &'a str>) -> gtk::Box {

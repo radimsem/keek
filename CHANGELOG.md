@@ -21,6 +21,7 @@ What changed in each keek release, for a person who uses it. The format follows 
 - When four sessions are running, a new verification waits for a place and opens as soon as one frees up, instead of being refused.
 - Switch sessions with Super+Ctrl+Alt+1 to Super+Ctrl+Alt+4, so Super+number keeps switching workspaces and the function row stays free. Remove the Super+1 to Super+4 snippet from your Hyprland config and add the new one from the viewer docs.
 - When the Verifier added every Check, the Verdict panel and History say so once instead of tagging each Check.
+- The Session Footer's Dismiss button is the same cross as the Bar Widget's, and highlights on hover.
 
 ### Fixed
 

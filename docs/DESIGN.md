@@ -288,7 +288,7 @@ Corners follow Hyprland's 8px rounding everywhere keek draws a container: Verdic
 - **Resume:** the outlined Harbor Blue style of Take control, before Done while a Takeover is paused.
 - **Done:** solid Harbor Blue, preceded by the `Super` `Esc` keys it shares a shortcut with during a running Takeover. While paused it shows without keys, because the shortcut works only inside the `keek` submap.
 - **Secondary (Open video, Open folder):** parchment outline at 40%, 4% fill.
-- **Dismiss:** a 40px square, transparent, 12px cross.
+- **Dismiss:** a 32px square with a 6px radius, transparent, tinted Parchment at 10% on hover. Its 12px cross is the Bar Widget's: two lines from 2 to 10px, a 1.6px Parchment stroke with round caps.
 
 ### Verdict panel
 - **Character:** the outcome of one session, readable without opening the video.
