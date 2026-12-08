@@ -50,7 +50,7 @@ pub(super) fn style(theme: &Theme) -> String {
          button.open {{min-height:28px;min-width:64px;padding:0;border:1px solid alpha({foreground},0.4);border-radius:6px;background:alpha({foreground},0.04);color:{foreground};font-size:12px;font-weight:700;}}
          button.secondary {{min-height:38px;padding:0 16px;border:1px solid alpha({foreground},0.4);border-radius:8px;background:alpha({foreground},0.04);color:{foreground};font-size:12px;font-weight:700;}}
          button.primary {{min-height:40px;padding:0 22px;border:0;border-radius:8px;background:{accent};color:{ink};font-size:12px;font-weight:700;}}
-         button.open:hover, button.secondary:hover, button.history-older:hover {{background:alpha({foreground},0.10);}}
+         button.open:hover, button.secondary:hover, button.history-older:hover, button.play-at:hover {{background:alpha({foreground},0.10);}}
          button.primary:hover {{background:mix({accent},{foreground},0.15);}}
          button:focus-visible {{outline:2px solid {accent};outline-offset:2px;}}",
         ink = theme.ink,

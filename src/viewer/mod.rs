@@ -8,7 +8,7 @@ pub mod bar_viewer;
 pub mod checklist_view;
 mod end_card;
 mod events;
-mod evidence_open;
+pub mod evidence_open;
 mod focus_card;
 mod footer_actions;
 mod footer_content;

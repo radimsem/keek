@@ -9,6 +9,7 @@ const DIR: &str = "/home/dev/Videos/keek/invoices/2026-11-29";
 const VIDEO: &str =
     "/home/dev/Videos/keek/invoices/2026-11-29/invoices_12-28-05_pass_verification.mp4";
 const RAW: &str = "/home/dev/Videos/keek/invoices/2026-11-29/invoices_12-28-05_pass_raw.mp4";
+const REPORT: &str = "/home/dev/Videos/keek/invoices/2026-11-29/invoices_12-28-05_pass_report.md";
 
 fn ended(verification: Option<&str>, raw: Option<&str>) -> EndedSession {
     let SessionState::Ended(mut ended) =
@@ -51,6 +52,20 @@ fn run(
         *sink.borrow_mut() = Some(result);
     });
     outcome.take().expect("open always reports an outcome")
+}
+
+fn run_path(
+    evidence: Evidence,
+    path: &str,
+    exists: impl Fn(&Path) -> bool,
+    opener: &FakeOpener,
+) -> Result<(), OpenError> {
+    let outcome = Rc::new(RefCell::new(None));
+    let sink = outcome.clone();
+    open_path(evidence, Path::new(path), exists, opener, move |result| {
+        *sink.borrow_mut() = Some(result);
+    });
+    outcome.take().expect("open_path always reports an outcome")
 }
 
 #[test]
@@ -161,4 +176,68 @@ fn a_missing_default_app_names_xdg_mime_and_another_way_in() {
             "Couldn't open the folder: no file manager is set for folders. Set one with xdg-mime, or open {DIR} yourself."
         )
     );
+}
+
+#[test]
+fn open_on_a_report_that_moved_says_where_to_look() {
+    let opener = FakeOpener::default();
+    assert_eq!(
+        run_path(Evidence::File, REPORT, on_disk(&[]), &opener),
+        Err(OpenError::FileMoved {
+            file: "invoices_12-28-05_pass_report.md".into(),
+            dir: DIR.into(),
+        })
+    );
+    assert!(opener.opened.borrow().is_empty());
+}
+
+#[test]
+fn open_on_a_report_opens_that_file() {
+    let opener = FakeOpener::default();
+    assert_eq!(
+        run_path(Evidence::File, REPORT, on_disk(&[REPORT]), &opener),
+        Ok(())
+    );
+    assert_eq!(
+        *opener.opened.borrow(),
+        vec![(Evidence::File, PathBuf::from(REPORT))]
+    );
+}
+
+#[test]
+fn open_on_an_action_log_that_moved_names_its_parent_folder() {
+    let opener = FakeOpener::default();
+    let actions = format!("{DIR}/invoices_12-28-05_pass_actions");
+    assert_eq!(
+        run_path(Evidence::Folder, &actions, on_disk(&[]), &opener),
+        Err(OpenError::FolderMoved {
+            path: actions,
+            parent: DIR.into(),
+        })
+    );
+}
+
+#[test]
+fn a_file_that_cannot_open_names_the_file_and_another_way_in() {
+    assert_eq!(
+        OpenError::NoApp {
+            file: "a_report.md".into(),
+            content_type: "text/markdown".into(),
+        }
+        .to_string(),
+        "Couldn't open a_report.md: no app is set for text/markdown. Set one with xdg-mime, or use Open folder."
+    );
+    assert_eq!(
+        launch_failure(
+            Evidence::File,
+            Path::new(REPORT),
+            "Operation not supported."
+        )
+        .to_string(),
+        "Couldn't open invoices_12-28-05_pass_report.md: Operation not supported. Try Open folder."
+    );
+    assert!(matches!(
+        no_app(Evidence::File, Path::new(REPORT)),
+        OpenError::NoApp { file, .. } if file == "invoices_12-28-05_pass_report.md"
+    ));
 }

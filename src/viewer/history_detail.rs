@@ -1,11 +1,13 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use chrono::NaiveDate;
 use gtk4::{self as gtk, prelude::*};
 
+use super::evidence_open::{DefaultApp, Evidence, OpenError, open_path};
 use super::history_list::{label, tone_class, verdict_glyph, wrapping};
 use super::history_style::paint;
 use super::theme::Theme;
+use crate::history::play::{self, HostLauncher};
 use crate::history::present::{evidence_heading, play_at, size_text, subtitle, tally};
 use crate::history::{EvidenceFile, EvidenceKind, HistoryEntry, Record};
 use crate::timeline::CheckOutcome;
@@ -63,6 +65,7 @@ impl Detail {
         self.note.set_text("");
         self.note.set_visible(false);
         let Some(entry) = entry else { return };
+        self.fill_actions(entry);
         self.content.append(&self.header(entry));
         self.content
             .append(&gtk::Separator::new(gtk::Orientation::Horizontal));
@@ -137,10 +140,25 @@ impl Detail {
                 body.append(&wrapping(comment, &["history-comment"]));
             }
             line.append(&body);
-            if let Some(play) = play_at(entry, check) {
-                let play = label(&play, &["play-at"]);
-                play.set_valign(gtk::Align::Start);
-                line.append(&play);
+            if let Some(text) = play_at(entry, check)
+                && let Some(video) = entry.file(EvidenceKind::VerificationVideo)
+                && let Some(at) = check.video_ms
+            {
+                let button = gtk::Button::with_label(&text);
+                button.add_css_class("play-at");
+                button.set_valign(gtk::Align::Start);
+                let (video, note) = (video.path.clone(), self.note.clone());
+                button.connect_clicked(move |_| {
+                    play::play_at(
+                        &video,
+                        at,
+                        Path::exists,
+                        &HostLauncher,
+                        &DefaultApp,
+                        outcome(&note),
+                    );
+                });
+                line.append(&button);
             }
             list.append(&line);
         }
@@ -154,9 +172,59 @@ impl Detail {
         heading.set_selectable(true);
         section.append(&heading);
         for file in &entry.evidence {
-            section.append(&evidence_row(file));
+            section.append(&evidence_row(file, &self.note));
         }
         section
+    }
+
+    fn fill_actions(&self, entry: &HistoryEntry) {
+        let readable = !matches!(entry.record, Record::Unreadable { .. });
+        if readable {
+            let paths: Vec<_> = entry
+                .evidence
+                .iter()
+                .map(|file| file.path.to_string_lossy().into_owned())
+                .collect();
+            let copy = gtk::Button::with_label("Copy paths");
+            copy.add_css_class("secondary");
+            let note = self.note.clone();
+            copy.connect_clicked(move |button| {
+                button.display().clipboard().set_text(&paths.join("\n"));
+                let count = paths.len();
+                let noun = if count == 1 { "path" } else { "paths" };
+                note.set_text(&format!("Copied {count} {noun}."));
+                note.set_visible(true);
+            });
+            self.actions.append(&copy);
+        }
+        let folder = gtk::Button::with_label("Open folder");
+        folder.add_css_class("secondary");
+        let (path, note) = (entry.folder.clone(), self.note.clone());
+        folder.connect_clicked(move |_| {
+            open_path(
+                Evidence::Folder,
+                &path,
+                Path::exists,
+                &DefaultApp,
+                outcome(&note),
+            );
+        });
+        self.actions.append(&folder);
+        if readable && let Some(video) = entry.video() {
+            let play = gtk::Button::with_label("Play video");
+            play.add_css_class("primary");
+            let (video, note) = (video.to_owned(), self.note.clone());
+            play.connect_clicked(move |_| {
+                open_path(
+                    Evidence::Video,
+                    &video,
+                    Path::exists,
+                    &DefaultApp,
+                    outcome(&note),
+                );
+            });
+            self.actions.append(&play);
+        }
     }
 
     fn folder_heading(&self, entry: &HistoryEntry) -> String {
@@ -184,7 +252,30 @@ fn kind_label(kind: EvidenceKind) -> &'static str {
     }
 }
 
-fn evidence_row(file: &EvidenceFile) -> gtk::Box {
+/// Shows a failed open on the note, and clears the note after a success.
+fn outcome(note: &gtk::Label) -> impl FnOnce(Result<(), OpenError>) + 'static {
+    let note = note.clone();
+    move |result| match result {
+        Ok(()) => {
+            note.set_text("");
+            note.set_visible(false);
+        }
+        Err(error) => {
+            note.set_text(&error.to_string());
+            note.set_visible(true);
+        }
+    }
+}
+
+fn evidence_for(kind: EvidenceKind) -> Evidence {
+    match kind {
+        EvidenceKind::VerificationVideo | EvidenceKind::RawRecording => Evidence::Video,
+        EvidenceKind::VerdictReport | EvidenceKind::SessionTimeline => Evidence::File,
+        EvidenceKind::ActionLog => Evidence::Folder,
+    }
+}
+
+fn evidence_row(file: &EvidenceFile, note: &gtk::Label) -> gtk::Box {
     let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
     row.add_css_class("history-evidence-row");
     let kind = label(kind_label(file.kind), &["bold"]);
@@ -207,6 +298,13 @@ fn evidence_row(file: &EvidenceFile) -> gtk::Box {
     size.set_xalign(1.0);
     size.set_size_request(72, -1);
     row.append(&size);
+    let open = gtk::Button::with_label("Open");
+    open.add_css_class("open");
+    let (evidence, path, note) = (evidence_for(file.kind), file.path.clone(), note.clone());
+    open.connect_clicked(move |_| {
+        open_path(evidence, &path, Path::exists, &DefaultApp, outcome(&note));
+    });
+    row.append(&open);
     row
 }
 
