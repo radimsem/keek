@@ -300,6 +300,7 @@ fn evidence_row(file: &EvidenceFile, note: &gtk::Label) -> gtk::Box {
     row.append(&size);
     let open = gtk::Button::with_label("Open");
     open.add_css_class("open");
+    open.set_valign(gtk::Align::Center);
     let (evidence, path, note) = (evidence_for(file.kind), file.path.clone(), note.clone());
     open.connect_clicked(move |_| {
         open_path(evidence, &path, Path::exists, &DefaultApp, outcome(&note));
