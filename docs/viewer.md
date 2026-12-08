@@ -303,7 +303,7 @@ The widget's popover has two tabs. "Open · 2" lists the sessions on the Agents 
 | `verdict` | `pass`, `needs_fixes`, `partly_verified` or `incomplete`, read from the file names. |
 | `folder` | The date folder that holds the files. |
 | `evidence` | One entry per filed file: `kind` (`verification_video`, `raw_recording`, `verdict_report`, `session_timeline`, `action_log`), its absolute `path`, and `size` as `bytes` or, for the Action Log, `files`. |
-| `record` | `full` with the Session Timeline's `close` record and `ran_ms`, `names_only` for a session filed before schema version 2, or `unreadable` with a `reason`. |
+| `record` | `full` with the Session Timeline's `close` record and `ran_ms`, `names_only` for a session filed before schema version 2, with the `branch` its Verdict Report names when keek can read one, or `unreadable` with a `reason`. |
 
 A widget that meets a `version` it doesn't know lists nothing and says "This keek lists history in a newer format. Update the keek widget."
 

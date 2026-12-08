@@ -244,7 +244,7 @@ While a session is open, Cua writes into `~/.cache/keek/sessions/<session>/`. `c
 
 Every file carries the Project and time in its name, so a Verification Video dragged into a PR still says where it came from.
 
-`keek history` lists filed sessions from these folders alone, with no daemon. It scans `<videos>/keek/<project>/<date>/` by file name, the last 30 days by default, and reads each session's `close` record from its Session Timeline. A session filed before schema version 2 lists from its file names: its Verdict, time and files, with no goal or Checks. A timeline that won't parse lists as "Timeline unreadable", with its files still openable. Symlinks are skipped, so a scan never leaves the videos folder ([`viewer.md`](viewer.md#history)).
+`keek history` lists filed sessions from these folders alone, with no daemon. It scans `<videos>/keek/<project>/<date>/` by file name, the last 30 days by default, and reads each session's `close` record from its Session Timeline. A session filed before schema version 2 lists from its file names: its Verdict, time and files, with no goal or Checks. Its branch comes from the Verdict Report's `Verified <branch> at <commit>` line, the only report line History parses. A timeline that won't parse lists as "Timeline unreadable", with its files still openable. Symlinks are skipped, so a scan never leaves the videos folder ([`viewer.md`](viewer.md#history)).
 
 ## Abnormal end
 

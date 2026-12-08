@@ -370,11 +370,7 @@ fn row(entry: &HistoryEntry, theme: &Theme) -> gtk::Button {
     words.set_hexpand(true);
     let top = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     top.append(&label(&entry.project, &["history-project"]));
-    let branch = match &entry.record {
-        Record::Full { close, .. } => close.revision.branch.as_deref(),
-        Record::NamesOnly | Record::Unreadable { .. } => None,
-    };
-    if let Some(branch) = branch {
+    if let Some(branch) = entry.record.branch() {
         let branch = label(branch, &["dim"]);
         branch.set_ellipsize(gtk::pango::EllipsizeMode::End);
         branch.set_hexpand(true);

@@ -116,7 +116,7 @@ fn notes_read_as_the_row_shows_them() {
         reason: "missing timeline".into(),
     };
     assert_eq!(row_detail(&entry), "Timeline unreadable");
-    entry.record = Record::NamesOnly;
+    entry.record = Record::NamesOnly { branch: None };
     assert_eq!(row_detail(&entry), "");
 }
 
@@ -144,8 +144,15 @@ fn the_detail_header_matches_the_end_card() {
     assert_eq!(tally(&entry), "1 passed, 1 failed, 1 skipped");
     entry.verdict = HistoryVerdict::Incomplete;
     assert_eq!(tally(&entry), "3 of 3 checked");
-    entry.record = Record::NamesOnly;
+    entry.record = Record::NamesOnly { branch: None };
     assert_eq!(subtitle(&entry, today), "billing · Today");
+    entry.record = Record::NamesOnly {
+        branch: Some("fix/128-laptop-widths".into()),
+    };
+    assert_eq!(
+        subtitle(&entry, today),
+        "billing · fix/128-laptop-widths · Today"
+    );
     assert_eq!(tally(&entry), "");
 }
 

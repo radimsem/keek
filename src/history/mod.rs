@@ -87,10 +87,24 @@ pub enum Record {
         close: Box<CloseRecord>,
         ran_ms: Millis,
     },
-    NamesOnly,
+    NamesOnly {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        branch: Option<String>,
+    },
     Unreadable {
         reason: String,
     },
+}
+
+impl Record {
+    #[must_use]
+    pub fn branch(&self) -> Option<&str> {
+        match self {
+            Self::Full { close, .. } => close.revision.branch.as_deref(),
+            Self::NamesOnly { branch } => branch.as_deref(),
+            Self::Unreadable { .. } => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

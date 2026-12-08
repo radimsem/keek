@@ -33,7 +33,7 @@ Update **Bar Widget** and **Bar State**: the widget shows whenever keek is insta
 - The Session Timeline holds today only Check ids, outcomes and Raw Recording times, so keek writes more into it at close (my call, a new timeline schema version): goal, branch, commit, each Check's text and comment, each mark's time in the Verification Video, `opened_at` and `ended_at`, and notes such as attempt number. The specs for Saved Sign-ins and for closing from the bar add their notes ("saved sign-ins", "stopped from the bar") to this list when they land. History shows whatever notes a timeline has.
 - A session recovered after the daemon stopped has no real end, so its Ran runs to its last timeline event and is shorter than it ran.
 - "Ran" is wall-clock time from open to end, `ended_at - opened_at`, including Help Request waits and Takeovers. It is read from the timeline, so listing never probes a video. My call.
-- A session filed before the new schema is listed from its file names only (project, time, Verdict), with no Ran, goal or checklist. Its detail shows the Verdict Report as text, with Open folder and Play video. My call, so History never parses report prose that a developer may have edited.
+- A session filed before the new schema is listed from its file names (project, time, Verdict) and its branch, with no Ran, goal or checklist. Its detail shows the Verdict Report as text, with Open folder and Play video. The branch comes from the Verdict Report's third line, which keek writes as `Verified <branch> at <commit>`; History parses that line alone and never other report prose a developer may have edited. A line that doesn't match, or a detached HEAD, gives no branch. The commit isn't shown, as the developer decided on 2026-12-08.
 - A session whose timeline can't be read is listed as "Timeline unreadable" with Open folder only.
 - The last 30 days are listed. "Show older" at the foot of the list loads the next 30 days.
 
@@ -52,7 +52,7 @@ Update **Bar Widget** and **Bar State**: the widget shows whenever keek is insta
 
 ## Verification
 
-- With Evidence for several Projects and Verdicts, `keek history --json` lists them newest first with the fields above. A folder with a broken timeline is listed as unreadable, and a session from before the new schema is listed from its file names.
+- With Evidence for several Projects and Verdicts, `keek history --json` lists them newest first with the fields above. A folder with a broken timeline is listed as unreadable, and a session from before the new schema is listed from its file names and the branch its Verdict Report names.
 - A session closed after this change has goal, Checks with comments, video mark times and `ended_at` in its timeline.
 - The full view filters by Verdict and search, and Open on each file opens it.
 - "Play at m:ss" starts mpv at that time.

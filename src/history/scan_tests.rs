@@ -422,3 +422,53 @@ fn a_folder_the_developer_cannot_read_leaves_the_other_sessions_listed() {
     let actions = scan.entries[0].file(EvidenceKind::ActionLog).unwrap();
     assert_eq!(actions.size, EvidenceSize::Files(1));
 }
+
+#[test]
+fn a_session_from_before_the_close_record_takes_its_branch_from_its_report() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let reports = [
+        (
+            "10-00-00",
+            "# Goal\n\nVerified fix/128-laptop-widths at 0dcb344\n\nAgent Session: x\n",
+        ),
+        (
+            "10-00-01",
+            "# Goal\n\nVerified feat/7-sync at 9c0a713 + uncommitted changes\n\n",
+        ),
+        (
+            "10-00-02",
+            "# Goal\n\nVerified detached HEAD at 9c0a713\n\n",
+        ),
+        (
+            "10-00-03",
+            "# Goal\n\nThe developer rewrote this line on main.\n\n",
+        ),
+    ];
+    for (time, report) in reports {
+        let stem = format!("app/2026-12-07/app_{time}_pass");
+        put(root, &format!("{stem}_timeline.json"), VERSION_1);
+        put(root, &format!("{stem}_report.md"), report.as_bytes());
+    }
+
+    let entries = scan(root, ScanRange::Newest(10)).unwrap().entries;
+
+    let branches: Vec<_> = entries.iter().map(|entry| entry.record.branch()).collect();
+    assert_eq!(
+        branches,
+        [
+            None,
+            None,
+            Some("feat/7-sync"),
+            Some("fix/128-laptop-widths")
+        ]
+    );
+    assert_eq!(kind(&entries[0].record), "names_only");
+    let value: serde_json::Value =
+        serde_json::from_str(&list_json(root, date(2026, 12, 7), Some(10)).unwrap()).unwrap();
+    assert_eq!(
+        value["sessions"][3]["record"]["branch"],
+        "fix/128-laptop-widths"
+    );
+    assert!(value["sessions"][0]["record"].get("branch").is_none());
+}

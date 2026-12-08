@@ -45,7 +45,7 @@ pub fn row_detail(entry: &HistoryEntry) -> String {
             .map(note_words)
             .collect::<Vec<_>>()
             .join(" · "),
-        Record::NamesOnly => String::new(),
+        Record::NamesOnly { .. } => String::new(),
         Record::Unreadable { .. } => "Timeline unreadable".into(),
     }
 }
@@ -87,14 +87,19 @@ pub fn subtitle(entry: &HistoryEntry, today: NaiveDate) -> String {
             let ran = ran_text(*ran_ms);
             format!("{project} · {verb} {branch} at {commit}{dirty} · {day} · ran {ran}")
         }
-        Record::NamesOnly | Record::Unreadable { .. } => format!("{project} · {day}"),
+        Record::NamesOnly {
+            branch: Some(branch),
+        } => format!("{project} · {branch} · {day}"),
+        Record::NamesOnly { branch: None } | Record::Unreadable { .. } => {
+            format!("{project} · {day}")
+        }
     }
 }
 
 pub fn tally(entry: &HistoryEntry) -> String {
     let close = match &entry.record {
         Record::Full { close, .. } => close,
-        Record::NamesOnly | Record::Unreadable { .. } => return String::new(),
+        Record::NamesOnly { .. } | Record::Unreadable { .. } => return String::new(),
     };
     let (mut passed, mut failed, mut skipped) = (0, 0, 0);
     for check in &close.checks {
