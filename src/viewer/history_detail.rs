@@ -78,7 +78,7 @@ impl Detail {
                     .append(&gtk::Separator::new(gtk::Orientation::Horizontal));
                 self.content.append(&self.evidence(entry));
             }
-            Record::NamesOnly => {
+            Record::NamesOnly { .. } => {
                 self.content.append(&self.evidence(entry));
                 self.content
                     .append(&gtk::Separator::new(gtk::Orientation::Horizontal));

@@ -1,7 +1,7 @@
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
 use std::fs::{self, DirEntry, Metadata};
-use std::io;
+use std::io::{self, BufRead, BufReader};
 use std::path::{Path, PathBuf};
 
 use chrono::{NaiveDate, NaiveTime};
@@ -77,7 +77,10 @@ pub fn scan(keek_root: &Path, range: ScanRange) -> Result<Scan, HistoryError> {
                 }
             }
             entry.evidence.sort_by_key(|file| file.kind);
-            entry.record = read_record(entry.file(EvidenceKind::SessionTimeline));
+            entry.record = read_record(
+                entry.file(EvidenceKind::SessionTimeline),
+                entry.file(EvidenceKind::VerdictReport),
+            );
             scan.entries.push(entry);
         }
         if matches!(range, ScanRange::Newest(limit) if scan.entries.len() == limit) {
@@ -124,7 +127,7 @@ fn groups(project: &str, date: NaiveDate, folder: &Path) -> Vec<HistoryEntry> {
                 verdict: parts.verdict,
                 folder: folder.to_owned(),
                 evidence: Vec::new(),
-                record: Record::NamesOnly,
+                record: Record::NamesOnly { branch: None },
                 sort_key: (parts.time, parts.number),
             });
         entry.evidence.push(EvidenceFile {
@@ -183,7 +186,7 @@ fn parse_name<'a>(project: &str, name: &'a str) -> Option<FileName<'a>> {
     })
 }
 
-fn read_record(timeline: Option<&EvidenceFile>) -> Record {
+fn read_record(timeline: Option<&EvidenceFile>, report: Option<&EvidenceFile>) -> Record {
     let Some(timeline) = timeline else {
         return Record::Unreadable {
             reason: "the Session Timeline is missing".into(),
@@ -203,12 +206,30 @@ fn read_record(timeline: Option<&EvidenceFile>) -> Record {
                 close: Box::new(close.clone()),
                 ran_ms: close.ran(),
             },
-            None => Record::NamesOnly,
+            None => Record::NamesOnly {
+                branch: report_branch(report),
+            },
         },
         Err(error) => Record::Unreadable {
             reason: error.to_string(),
         },
     }
+}
+
+/// A session filed before the close record names its branch only in its Verdict Report, whose
+/// third line keek writes as `Verified <branch> at <commit>`. A line the developer edited gives none.
+fn report_branch(report: Option<&EvidenceFile>) -> Option<String> {
+    let file = fs::File::open(&report?.path).ok()?;
+    let line = BufReader::new(file).lines().nth(2)?.ok()?;
+    let revision = line.strip_prefix("Verified ")?;
+    let revision = revision
+        .strip_suffix(" + uncommitted changes")
+        .unwrap_or(revision);
+    let (branch, commit) = revision.rsplit_once(" at ")?;
+    let is_commit = commit.len() >= 7 && commit.bytes().all(|byte| byte.is_ascii_hexdigit());
+    let is_branch =
+        !branch.is_empty() && branch != "detached HEAD" && !branch.contains(char::is_whitespace);
+    (is_commit && is_branch).then(|| branch.to_owned())
 }
 
 /// Counts the files keek can read; an unreadable turn folder counts as none.

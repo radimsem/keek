@@ -140,15 +140,15 @@ impl ListState {
             return false;
         }
         let matches = |text: &str| text.to_lowercase().contains(&self.query);
-        if self.query.is_empty() || matches(&entry.project) {
+        if self.query.is_empty()
+            || matches(&entry.project)
+            || entry.record.branch().is_some_and(matches)
+        {
             return true;
         }
         match &entry.record {
-            Record::Full { close, .. } => {
-                close.revision.branch.as_deref().is_some_and(matches)
-                    || close.checks.iter().any(|check| matches(&check.text))
-            }
-            Record::NamesOnly | Record::Unreadable { .. } => false,
+            Record::Full { close, .. } => close.checks.iter().any(|check| matches(&check.text)),
+            Record::NamesOnly { .. } | Record::Unreadable { .. } => false,
         }
     }
 }

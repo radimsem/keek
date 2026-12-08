@@ -9,7 +9,7 @@ fn names_only(project: &str, date: NaiveDate, verdict: HistoryVerdict) -> Histor
         project: project.into(),
         date,
         verdict,
-        record: Record::NamesOnly,
+        record: Record::NamesOnly { branch: None },
         ..needs_fixes_entry()
     }
 }
@@ -22,11 +22,15 @@ fn today_scan() -> Scan {
         panic!("expected a close record");
     };
     close.revision.branch = Some("fix/63-export".into());
+    let mut web = names_only("web", yesterday, HistoryVerdict::NeedsFixes);
+    web.record = Record::NamesOnly {
+        branch: Some("feat/90-web-search".into()),
+    };
     Scan {
         entries: vec![
             billing,
             names_only("portal", today, HistoryVerdict::Pass),
-            names_only("web", yesterday, HistoryVerdict::NeedsFixes),
+            web,
             names_only("reports", yesterday, HistoryVerdict::Pass),
         ],
         has_older: true,
@@ -48,6 +52,7 @@ fn search_matches_project_branch_and_check_text_ignoring_case() {
         ("PORTAL", &[1][..]),
         ("  INVOICE  ", &[0][..]),
         ("FIX/63", &[0][..]),
+        ("feat/90", &[2][..]),
         ("  ", &[0, 1, 2, 3][..]),
     ] {
         state.set_query(query);
