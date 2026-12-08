@@ -8,6 +8,7 @@ use super::history_list::{label, tone_class, verdict_glyph, wrapping};
 use super::history_note::Note;
 use super::history_style::paint;
 use super::theme::Theme;
+use super::verdict_view::all_added_note;
 use crate::history::play::{self, HostLauncher};
 use crate::history::present::{evidence_heading, play_at, size_text, subtitle, tally};
 use crate::history::{EvidenceFile, EvidenceKind, HistoryEntry, Record};
@@ -99,11 +100,14 @@ impl Detail {
         }
     }
 
-    fn header(&self, entry: &HistoryEntry) -> gtk::Box {
-        let header = gtk::Box::new(gtk::Orientation::Horizontal, 14);
+    fn header(&self, entry: &HistoryEntry) -> gtk::Grid {
+        // A grid keeps the glyph and tally level with the meta line when the added note adds a row.
+        let header = gtk::Grid::new();
+        header.set_column_spacing(14);
+        header.set_row_spacing(6);
         let glyph = verdict_glyph(entry.verdict, 32, &self.theme);
         glyph.set_valign(gtk::Align::End);
-        header.append(&glyph);
+        header.attach(&glyph, 0, 0, 1, 1);
         let words = gtk::Box::new(gtk::Orientation::Vertical, 6);
         words.set_hexpand(true);
         words.append(&label(
@@ -114,15 +118,21 @@ impl Detail {
         line.set_ellipsize(gtk::pango::EllipsizeMode::End);
         line.set_max_width_chars(1);
         words.append(&line);
-        header.append(&words);
+        header.attach(&words, 1, 0, 1, 1);
         let tally = label(&tally(entry), &["history-meta"]);
         tally.set_valign(gtk::Align::End);
-        header.append(&tally);
+        header.attach(&tally, 2, 0, 1, 1);
+        if let Record::Full { close, .. } = &entry.record
+            && let Some(note) = all_added_note(&added(close))
+        {
+            header.attach(&label(&note, &["history-meta"]), 1, 1, 2, 1);
+        }
         header
     }
 
     fn checklist(&self, entry: &HistoryEntry, close: &CloseRecord) -> gtk::Box {
         let list = gtk::Box::new(gtk::Orientation::Vertical, 12);
+        let tag_added = all_added_note(&added(close)).is_none();
         for check in &close.checks {
             let line = gtk::Box::new(gtk::Orientation::Horizontal, 10);
             line.append(&tick(check.outcome, &self.theme));
@@ -130,7 +140,7 @@ impl Detail {
             body.set_hexpand(true);
             let heading = gtk::Box::new(gtk::Orientation::Horizontal, 8);
             heading.append(&wrapping(&check.text, &["history-check"]));
-            if check.added {
+            if check.added && tag_added {
                 let added = label("added", &["added-tag"]);
                 added.set_valign(gtk::Align::Start);
                 heading.append(&added);
@@ -311,6 +321,10 @@ fn report(entry: &HistoryEntry) -> gtk::Label {
             &["history-message"],
         ),
     }
+}
+
+fn added(close: &CloseRecord) -> Vec<bool> {
+    close.checks.iter().map(|check| check.added).collect()
 }
 
 fn tick(outcome: Option<CheckOutcome>, theme: &Theme) -> gtk::DrawingArea {

@@ -41,7 +41,19 @@ pub struct PanelView {
     pub icon: Icon,
     pub mode: PanelMode,
     pub rows: Vec<CheckRow>,
+    pub added_note: Option<String>,
     pub note: Option<String>,
+}
+/// When the Verifier added every Check, the panel says so once instead of tagging each row.
+#[must_use]
+pub fn all_added_note(added: &[bool]) -> Option<String> {
+    if added.is_empty() || added.contains(&false) {
+        return None;
+    }
+    Some(match added.len() {
+        1 => "Its only Check added by the Verifier".into(),
+        count => format!("All {count} Checks added by the Verifier"),
+    })
 }
 pub fn for_snapshot(snapshot: &SessionSnapshot) -> Option<PanelView> {
     let ended = match &snapshot.state {
@@ -55,13 +67,14 @@ pub fn for_snapshot(snapshot: &SessionSnapshot) -> Option<PanelView> {
                 icon: Icon::Dim,
                 mode: PanelMode::Rendering(*percent),
                 rows: vec![],
+                added_note: None,
                 note: None,
             });
         }
         SessionState::Ended(ended) => ended,
     };
     let mut counts = [0usize; 4];
-    let rows = snapshot
+    let mut rows: Vec<CheckRow> = snapshot
         .checks
         .iter()
         .map(|c| {
@@ -84,6 +97,12 @@ pub fn for_snapshot(snapshot: &SessionSnapshot) -> Option<PanelView> {
             }
         })
         .collect();
+    let added_note = all_added_note(&rows.iter().map(|row| row.added).collect::<Vec<_>>());
+    if added_note.is_some() {
+        for row in &mut rows {
+            row.added = false;
+        }
+    }
     let tone = match ended.end {
         SessionEnd::Verdict(Verdict::Pass) => Tone::Pass,
         SessionEnd::Verdict(Verdict::NeedsFixes) => Tone::NeedsFixes,
@@ -149,6 +168,7 @@ pub fn for_snapshot(snapshot: &SessionSnapshot) -> Option<PanelView> {
         icon: tone,
         mode: PanelMode::Ended,
         rows,
+        added_note,
         note: ended
             .saved_sign_ins
             .as_deref()

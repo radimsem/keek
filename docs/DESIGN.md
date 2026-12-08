@@ -288,13 +288,13 @@ Corners follow Hyprland's 8px rounding everywhere keek draws a container: Verdic
 - **Resume:** the outlined Harbor Blue style of Take control, before Done while a Takeover is paused.
 - **Done:** solid Harbor Blue, preceded by the `Super` `Esc` keys it shares a shortcut with during a running Takeover. While paused it shows without keys, because the shortcut works only inside the `keek` submap.
 - **Secondary (Open video, Open folder):** parchment outline at 40%, 4% fill.
-- **Dismiss:** a 40px square, transparent, 12px cross.
+- **Dismiss:** a 32px square with a 6px radius, transparent, tinted Parchment at 10% on hover. Its 12px cross is the Bar Widget's: two lines from 2 to 10px, a 1.6px Parchment stroke with round caps.
 
 ### Verdict panel
 - **Character:** the outcome of one session, readable without opening the video.
 - **Header:** a 32px outcome icon, the Verdict title, the "Verified <branch> at <sha>" or "Checked <branch> at <sha>" line, and meta right-aligned beside it ("3 passed", "1 failed, 1 skipped · attempt 1 of 3", "2 passed, 1 skipped", "1 of 3 checked").
 - **Icons:** Pass a check in a circle, Needs fixes an exclamation in a circle, Partly verified a half-filled circle, and an Incomplete Session a dashed circle with a pause.
-- **Checklist:** one row per Check with a 16px glyph (tick, cross, dash, open circle), the Check's text, an "added" tag when the Verifier added it, and its comment beneath in Parchment Comment.
+- **Checklist:** one row per Check with a 16px glyph (tick, cross, dash, open circle), the Check's text, an "added" tag when the Verifier added it, and its comment beneath in Parchment Comment. The tag keeps its natural size and sits level with the Check's first line. When the Verifier added every Check, no row is tagged and the header says so once beneath the revision line ("All 11 Checks added by the Verifier"), since a tag on every row tells nothing.
 - **Rendering:** title and percentage on one line, a 6px Harbor Blue progress bar beneath.
 - **Open note:** when Open video or Open folder fails, a divider and one 13px Parchment line close the panel, beneath the checklist, saying what happened, why and what to do next ("Couldn't open the video: no player is set for MP4. Set one with xdg-mime, or use Open folder."). It carries no outcome colour, by the Outcome Palette Rule, and stays until an open succeeds or the card is dismissed. *(my call)*
 
