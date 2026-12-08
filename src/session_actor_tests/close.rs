@@ -52,6 +52,100 @@ pub(super) async fn finished(actor: RunningActor, answer: oneshot::Receiver<Resp
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_closed_session_files_its_goal_checks_mark_times_and_end_in_the_timeline() {
+    let root = tempfile::tempdir().unwrap();
+    let actor = start_actor(root.path(), "close-record", false).await;
+    std::fs::write(actor.folder.recording(), b"raw recording").unwrap();
+    actor.render_succeeds.store(true, Ordering::SeqCst);
+    actor.clock.elapsed.store(30_000, Ordering::SeqCst);
+    mark(&actor, 1).await.await.unwrap();
+    let answer = request_close(&actor).await;
+    let value = finished(actor, answer).await;
+    let timeline = SessionTimeline::parse(
+        &std::fs::read_to_string(value["evidence"]["timeline"].as_str().unwrap()).unwrap(),
+    )
+    .unwrap();
+    let close = timeline.close_record().expect("a close record");
+    assert_eq!(close.goal, "fixture");
+    assert_eq!(close.checks[0].outcome, Some(CheckOutcome::Passed));
+    assert!(close.checks[0].video_ms.is_some());
+    assert!(close.ended_at >= close.opened_at);
+    assert_eq!(close.ran(), Millis(30_000));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_second_needs_fixes_on_a_branch_notes_attempt_2() {
+    use crate::attempts::Attempt;
+    use crate::session_evidence::{self, Inputs};
+    use crate::timeline_close::{SessionNote, SignIns};
+
+    let root = tempfile::tempdir().unwrap();
+    let videos = root.path().join("videos");
+    let project = videos.join("keek/app");
+    std::fs::create_dir_all(&project).unwrap();
+    std::fs::write(
+        project.join("index.md"),
+        "2026-01-15 12:00:00 | feature | abc1234 | Needs fixes | goal | [Report](report.md)\n",
+    )
+    .unwrap();
+    let folder = root.path().join("session");
+    std::fs::create_dir(&folder).unwrap();
+    let timeline = SessionTimeline::new(Millis(0));
+    std::fs::write(
+        folder.join("timeline.json"),
+        serde_json::to_vec(&timeline).unwrap(),
+    )
+    .unwrap();
+    let mut checklist = Checklist::new(vec!["fixture works".into()]);
+    checklist
+        .mark(
+            CheckId(1),
+            CheckOutcome::Failed,
+            "fixture failed".into(),
+            Millis(0),
+        )
+        .unwrap();
+    let started = chrono::Local::now();
+    let value = session_evidence::file(
+        Inputs {
+            folder,
+            project: "app".into(),
+            name: "app_12-00-00".into(),
+            started,
+            ended: started,
+            sign_ins: SignIns::Unused,
+            goal: "goal".into(),
+            revision: Revision {
+                branch: Some("feature".into()),
+                commit: "abc1234".into(),
+                dirty: false,
+            },
+            profile: Default::default(),
+            checks: checklist.checks().to_vec(),
+            credentials: Default::default(),
+            action_log: crate::evidence::ActionLog::File,
+            actions_error: None,
+        },
+        SessionEnd::Verdict(checklist.verdict().unwrap()),
+        Ok(videos),
+        String::new(),
+        Err(crate::editor::EditError::NoRecording),
+        &timeline,
+    )
+    .await
+    .unwrap();
+    let filed = SessionTimeline::parse(
+        &std::fs::read_to_string(value["evidence"]["timeline"].as_str().unwrap()).unwrap(),
+    )
+    .unwrap();
+    let close = filed.close_record().expect("a close record");
+    assert_eq!(
+        close.notes,
+        vec![SessionNote::Attempt { number: Attempt(2) }]
+    );
+}
+
+#[tokio::test(start_paused = true)]
 async fn close_stops_a_call_in_flight_and_files_the_verdict() {
     let root = tempfile::tempdir().unwrap();
     let actor = start_actor(root.path(), "close-fast", false).await;

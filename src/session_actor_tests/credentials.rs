@@ -177,6 +177,36 @@ async fn checks_comments_and_summary_are_masked_in_snapshots_and_reports() {
     assert!(!report.contains(VALUE));
     assert!(!folder.exists());
 }
+
+#[tokio::test]
+async fn a_secret_in_a_check_comment_is_scrubbed_from_the_close_record() {
+    let root = tempfile::tempdir().unwrap();
+    let (actor, _) = start(root.path()).await;
+    let (reply, response) = oneshot::channel();
+    actor
+        .sender
+        .send(ActorRequest::MarkCheck {
+            check: CheckId(1),
+            outcome: CheckOutcome::Failed,
+            comment: VALUE.into(),
+            reply,
+        })
+        .await
+        .unwrap();
+    assert!(matches!(
+        response.await.unwrap(),
+        Response::CheckMarked { .. }
+    ));
+    let answer = close_tests::request_close(&actor).await;
+    let value = close_tests::finished(actor, answer).await;
+    let text = std::fs::read_to_string(value["evidence"]["timeline"].as_str().unwrap()).unwrap();
+    assert!(!text.contains(VALUE));
+    assert!(text.contains("[masked]"));
+    let timeline = SessionTimeline::parse(&text).unwrap();
+    let close = timeline.close_record().expect("a close record");
+    assert_eq!(close.checks[0].comment.as_deref(), Some("[masked]"));
+}
+
 #[tokio::test]
 async fn closing_files_an_action_log_with_values_masked_and_removes_the_cache() {
     let root = tempfile::tempdir().unwrap();

@@ -33,9 +33,9 @@ fn timeline_fixture_round_trips_without_changing_any_field() -> Result<()> {
 #[test]
 fn timeline_refuses_an_unknown_schema_version() {
     let result =
-        SessionTimeline::parse(r#"{"schema_version": 2, "video_lead_ms": 50, "events": []}"#);
+        SessionTimeline::parse(r#"{"schema_version": 3, "video_lead_ms": 50, "events": []}"#);
 
-    assert!(matches!(result, Err(TimelineError::UnsupportedSchema(2))));
+    assert!(matches!(result, Err(TimelineError::UnsupportedSchema(3))));
 }
 
 #[test]

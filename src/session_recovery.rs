@@ -174,6 +174,9 @@ async fn recover_one(
                 project: journal.project,
                 name: journal.name.to_string(),
                 started,
+                ended: started + chrono::TimeDelta::milliseconds(timeline.span_end().0 as i64),
+                // The journal does not store Saved Sign-ins bindings.
+                sign_ins: crate::timeline_close::SignIns::Unused,
                 goal: journal.goal,
                 revision: journal.revision,
                 profile: journal.profile,

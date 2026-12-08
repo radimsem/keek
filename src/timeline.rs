@@ -3,10 +3,11 @@ use std::collections::BTreeMap;
 
 use crate::step_candidates::StepAction;
 use crate::step_policy::HandBackReason;
+use crate::timeline_close::CloseRecord;
 
-const SCHEMA_VERSION: u32 = 1;
+const SCHEMA_VERSION: u32 = 2;
 
-/// A time in milliseconds from the start of the Raw Recording.
+/// A time in milliseconds. Timeline events use the Raw Recording clock.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct Millis(pub u64);
@@ -108,11 +109,14 @@ pub enum TimelineEvent {
     DelegatedStep(DelegatedStepEvent),
 }
 
+/// Schema version 2 adds an optional `close` record. Reading version 1 preserves its schema version.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SessionTimeline {
     schema_version: u32,
     video_lead_ms: Millis,
     events: Vec<TimelineEvent>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    close: Option<CloseRecord>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -133,6 +137,7 @@ impl SessionTimeline {
             schema_version: SCHEMA_VERSION,
             video_lead_ms: video_lead,
             events: Vec::new(),
+            close: None,
         }
     }
 
@@ -143,7 +148,7 @@ impl SessionTimeline {
         }
 
         let Version { schema_version } = serde_json::from_str(text)?;
-        if schema_version != SCHEMA_VERSION {
+        if !matches!(schema_version, 1 | SCHEMA_VERSION) {
             return Err(TimelineError::UnsupportedSchema(schema_version));
         }
         Ok(serde_json::from_str(text)?)
@@ -157,6 +162,33 @@ impl SessionTimeline {
     #[must_use]
     pub fn events(&self) -> &[TimelineEvent] {
         &self.events
+    }
+
+    #[must_use]
+    pub fn close_record(&self) -> Option<&CloseRecord> {
+        self.close.as_ref()
+    }
+
+    pub fn record_close(&mut self, record: CloseRecord) {
+        self.schema_version = SCHEMA_VERSION;
+        self.close = Some(record);
+    }
+
+    #[must_use]
+    pub fn span_end(&self) -> Millis {
+        self.events
+            .iter()
+            .map(|event| match event {
+                TimelineEvent::Call { end_ms, .. }
+                | TimelineEvent::Takeover { end_ms, .. }
+                | TimelineEvent::HelpRequest { end_ms, .. } => *end_ms,
+                TimelineEvent::CheckMark { at_ms, .. } | TimelineEvent::Reminder { at_ms } => {
+                    *at_ms
+                }
+                TimelineEvent::DelegatedStep(step) => step.at_ms,
+            })
+            .max()
+            .unwrap_or(Millis(0))
     }
 
     pub fn push(&mut self, event: TimelineEvent) {
@@ -174,6 +206,25 @@ impl SessionTimeline {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn span_end_is_the_latest_time_any_event_reaches() {
+        let mut timeline = SessionTimeline::new(Millis(0));
+        assert_eq!(timeline.span_end(), Millis(0));
+        timeline.push(TimelineEvent::Call {
+            tool: "click".into(),
+            action: true,
+            start_ms: Millis(1000),
+            end_ms: Millis(4000),
+            is_error: false,
+        });
+        timeline.push(TimelineEvent::CheckMark {
+            check: CheckId(1),
+            outcome: CheckOutcome::Passed,
+            at_ms: Millis(3000),
+        });
+        assert_eq!(timeline.span_end(), Millis(4000));
+    }
 
     #[test]
     fn a_takeover_without_paused_spans_reads_and_writes_as_before() {

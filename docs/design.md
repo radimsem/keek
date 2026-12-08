@@ -189,7 +189,20 @@ The first spike found the video running a steady 1.45 s behind Cua's turn times.
 - Check marks, Help Requests and Takeovers go on the same timeline. A Help Request records whether it was answered, unanswered or withdrawn. It is unanswered when the developer pressed Done and the screen looked unchanged from Take control ([`viewer.md`](viewer.md#takeover)).
 - Each Check reminder goes on it with its time. It is not an Action and not in the Action Log, and the editor and the Verdict Report ignore it.
 
-It is data only in v1: the editor and the Verdict Report read it, and nothing draws it. Cua's `t_ms_from_session_start` stays in the Action Log as recorded, so on 0.38.0 it reads about 1.45 s behind the video.
+Schema version 2 adds a `close` record, written when the Evidence is filed and before Test Credentials are scrubbed from the Action Log. It keeps what the session was for and how it ended, so History can show a session without the daemon:
+
+```json
+"close": {
+  "goal": "Invoices export to a PDF that matches the invoice page",
+  "revision": {"branch": "feat/42-invoice-pdf", "commit": "9c0a713…", "dirty": false},
+  "opened_at": "2026-12-07T14:03:22+01:00",
+  "ended_at": "2026-12-07T14:10:10+01:00",
+  "checks": [{"id": 2, "text": "…", "added": false, "outcome": "failed", "comment": "…", "video_ms": 220000}],
+  "notes": [{"kind": "attempt", "number": 1}, {"kind": "saved_sign_ins"}, {"kind": "stopped_from_bar"}]
+}
+```
+
+`video_ms` is the Check's mark time in the Verification Video, and `null` when the Check was never marked. A version 1 timeline still reads, with no `close` record. The editor, the Verdict Report and History read the Session Timeline. Cua's `t_ms_from_session_start` stays in the Action Log as recorded, so on 0.38.0 it reads about 1.45 s behind the video.
 
 ### Verification Video
 
@@ -230,6 +243,8 @@ While a session is open, Cua writes into `~/.cache/keek/sessions/<session>/`. `c
 - keek never deletes Evidence.
 
 Every file carries the Project and time in its name, so a Verification Video dragged into a PR still says where it came from.
+
+`keek history` lists filed sessions from these folders alone, with no daemon. It scans `<videos>/keek/<project>/<date>/` by file name, the last 30 days by default, and reads each session's `close` record from its Session Timeline. A session filed before schema version 2 lists from its file names: its Verdict, time and files, with no goal or Checks. A timeline that won't parse lists as "Timeline unreadable", with its files still openable. Symlinks are skipped, so a scan never leaves the videos folder ([`viewer.md`](viewer.md#history)).
 
 ## Abnormal end
 

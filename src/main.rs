@@ -6,6 +6,8 @@ use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
 use keek::clock::MonotonicClock;
 use keek::daemon::{self, Exit, IDLE_LIMIT_ENV};
+use keek::evidence::{self, EvidenceError};
+use keek::history;
 use keek::paths::Paths;
 use keek::session_cli::{self, SessionVerb};
 
@@ -48,6 +50,15 @@ enum Command {
     Session {
         #[command(subcommand)]
         verb: SessionVerb,
+    },
+    /// Show past Agent Sessions on the History Workspace.
+    History {
+        /// Print the sessions as JSON instead of opening the window.
+        #[arg(long)]
+        json: bool,
+        /// With --json, list only the newest N sessions, from any day.
+        #[arg(long, value_name = "N", requires = "json")]
+        limit: Option<usize>,
     },
 }
 
@@ -103,6 +114,22 @@ fn main() -> Result<std::process::ExitCode> {
                 }
             })
         }
+        Command::History { json: true, limit } => Ok(match print_history(limit) {
+            Ok(()) => std::process::ExitCode::SUCCESS,
+            Err(error) => {
+                eprintln!("{error}");
+                std::process::ExitCode::FAILURE
+            }
+        }),
+        Command::History { json: false, .. } => {
+            let runtime = history_runtime()?;
+            let keek_root = keek_root(&runtime).map_err(|error| error.to_string());
+            Ok(keek::viewer::history_app::run(
+                keek_root,
+                std::sync::Arc::new(keek::process::HostRunner),
+                runtime,
+            ))
+        }
         Command::Daemon => {
             let paths = daemon_logging()?;
             let runtime = tokio::runtime::Runtime::new()?;
@@ -138,6 +165,39 @@ fn main() -> Result<std::process::ExitCode> {
             Ok(std::process::ExitCode::SUCCESS)
         }
     }
+}
+
+fn print_history(limit: Option<usize>) -> Result<()> {
+    let runtime = history_runtime()?;
+    let json = history::list_json(
+        &keek_root(&runtime)?,
+        chrono::Local::now().date_naive(),
+        limit,
+    )?;
+    println!("{json}");
+    Ok(())
+}
+
+fn history_runtime() -> Result<tokio::runtime::Runtime> {
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .context(
+            "Cannot start History. Check available system resources, then run keek history again.",
+        )
+}
+
+fn keek_root(runtime: &tokio::runtime::Runtime) -> Result<PathBuf> {
+    let videos = runtime
+        .block_on(evidence::videos_dir(&keek::process::HostRunner))
+        .map_err(|error| match error {
+            EvidenceError::Videos(reason) => anyhow::anyhow!(
+                "Cannot find the videos folder ({}). Configure an absolute VIDEOS folder with xdg-user-dirs, then run keek history again.",
+                reason.trim_end_matches('.')
+            ),
+            error @ EvidenceError::Filing { .. } => error.into(),
+        })?;
+    Ok(videos.join("keek"))
 }
 
 fn sign_ins(command: SignInsCommand) -> Result<std::process::ExitCode> {

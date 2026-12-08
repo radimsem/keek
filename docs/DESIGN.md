@@ -331,6 +331,22 @@ Corners follow Hyprland's 8px rounding everywhere keek draws a container: Verdic
 - **Badge:** a faint 28px circle (7% fill) under the arrow.
 - **Human pointer:** stays the host's white arrow, so the two never read as one.
 
+### History window
+- **Character:** two panels on the History Workspace, the list at 560px on the left and the selected session filling the rest, 24px apart and 24px from the edges. Both use the Session Card frame: Bar Navy, 2px border, 8px radius.
+- **List header:** "History" in 15px bold, the count in Parchment Dim ("9 sessions · last 30 days"), and Close as dim 12px text at the right.
+- **Search and chips:** a 34px search field with a 13px search icon, 6px radius and the parchment outline at 40%, Harbor Blue while focused. Under it five 26px pill chips at 11px: All, Pass, Needs fixes, Partly verified, Incomplete. The chosen chip takes the selected row's fill and edge.
+- **Day heading:** "Today", "Yesterday" or "6 December" in Parchment Dim, 10px above its rows.
+- **List row:** 6px radius, 8px by 12px padding. A 16px Verdict icon, the Project in bold and the branch, then the Verdict word in its outcome colour with the notes in Parchment ("attempt 1 of 3", "saved sign-ins"), and how long it ran right-aligned. The selected row has a 1px Harbor Blue edge.
+- **Detail header:** the Verdict panel's type scale: the 32px outcome icon, the Verdict word at 22px bold in its outcome colour, then "billing · Checked <branch> at <sha> · Today · ran 6:48" (Verified for a Pass) with the tally right-aligned, as in the Verdict panel header.
+- **Checks:** the Verdict panel's checklist at 14px, with the comment beneath in Parchment Comment, and "Play at 1:12" on the right: a 24px outlined tag at 11px with tabular figures.
+- **Evidence row:** 36px. The kind in bold, the file name, the size right-aligned in a 72px column, then a 28px Open button with the parchment outline at 40%.
+- **Buttons:** right-aligned at the foot, in order Copy paths, Open folder (secondary) and Play video (solid Harbor Blue). An unreadable session shows only Open folder.
+- **Open note:** one 13px Parchment line above the buttons, with no outcome colour, by the Outcome Palette Rule. It says what failed and what to do next, or confirms Copy paths ("Copied 5 paths."), and clears when the next open succeeds or another session is selected.
+
+### History tab
+- **Character:** the Bar Widget popover's second tab, beside "Open · 2". It lists the 10 newest sessions with the History window's row, then Play video and Open folder on each, and "Show full history" at the foot.
+- **No sessions open:** the bar shows the keek glyph dimmed, with no dots, and a click opens the popover on this tab.
+
 ## Planned: Session Footer state column
 
 Designed and approved, not built yet. The screens are in the proposals canvas (https://claude.ai/artifact/JzPWohPGuYshxKJPGUfit9), drawn at 1:1 on a 3440×1440 output with the parts above, and the behaviour is in [`specs/2026-11-22-viewer-enhancements.md`](specs/2026-11-22-viewer-enhancements.md). Values here are measured from that canvas. A ticket that builds one of these moves its rows into the sections above and updates the reference layout.

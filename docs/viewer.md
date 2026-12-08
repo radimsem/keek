@@ -205,7 +205,7 @@ The three commands connect only to an already running daemon of the same build. 
 The widget reads the Bar State, a file keek publishes at `$XDG_RUNTIME_DIR/keek/bar.json`, beside `daemon.sock`.
 
 - **When it exists.** The daemon rewrites it whenever the waiting list changes or a session opens, closes, changes focus or its snapshot changes (a new last Action, a Check mark, a state change, or the end of a session). So `detail`, `checks` and `in_focus` can differ between two writes while `state` stays the same. A session that ends keeps its entry, with `state` `ended` and its `verdict`, until the developer dismisses its card or a new session takes its place. Only then does the entry leave. Each write goes to a temporary file in the same folder and is renamed over the old one, so a reader never sees half a file.
-- **When it is gone.** The daemon removes it once no session card or waiting open remains. It also removes it when it starts and when it stops. With no file, the widget shows nothing. After a daemon crash the file can stay until the next daemon starts, so the bar can show sessions that are gone. *(my call)*
+- **When it is gone.** The daemon removes it once no session card or waiting open remains. It also removes it when it starts and when it stops. With no file, the widget shows the keek glyph dimmed, with no dots, and a click opens its popover on the History tab. After a daemon crash the file can stay until the next daemon starts, so the bar can show sessions that are gone. *(my call)*
 - **What is in it.** `version`, `sessions` and `waiting`. `sessions` has one entry per session on the Agents Workspace, ordered by `n`. It holds no Test Credential, no Action arguments beyond the line the rail card shows, and nothing from inside a Session Window.
 
 ```json
@@ -261,6 +261,51 @@ The widget reads the Bar State, a file keek publishes at `$XDG_RUNTIME_DIR/keek/
 `version` is the contract between keek and the widget, which release separately. A widget that meets a `version` it doesn't know hides itself rather than guess. *(my call)*
 
 While a Takeover runs or is paused, the widget does nothing on click, as the rail does: `takeover` and `takeover_paused` carry that to the bar.
+
+The widget's popover has two tabs. "Open · 2" lists the sessions on the Agents Workspace from Bar State, counting no waiting opens, and reads "No sessions open." at zero. "History" lists the 10 newest filed sessions from `keek history --json --limit 10`, run once each time the tab opens and never polled, with Play video and Open folder on each and "Show full history" at its foot. During a Takeover the Open tab stays inert and the History tab still works.
+
+### History
+
+`keek history` opens the History window on the History Workspace, the named Hyprland workspace `keek-history`. It reads the Evidence folders directly, with no daemon ([`design.md`](design.md#evidence)).
+
+- **One window.** The window is a single GTK application (`io.github.radimsem.keek.History`). A second `keek history` raises the open window instead of starting another.
+- **Workspace.** On opening it records the active workspace, unless that is `keek-history` or a special workspace, then switches to `keek-history`. Esc and the Close button switch back to the recorded workspace and quit. When Hyprland can't be reached, the window opens on the current workspace and closing stays put.
+- **List.** The left pane shows the last 30 days, newest first, grouped under day headings ("Today", "Yesterday", then the date). Each row shows the Verdict glyph and word in its outcome colour, the Project, the branch, its notes ("attempt 1 of 3", "saved sign-ins", "stopped from the bar") and how long the session ran. A search field matches Project, branch and Check text, and five chips filter by Verdict: All, Pass, Needs fixes, Partly verified and Incomplete. "Show older" adds the 30 days before.
+- **Detail.** The right pane shows the selected session: the Verdict, the Project with "Verified <branch> at <sha>" for a Pass or "Checked <branch> at <sha>" otherwise, the day and how long it ran, the Check tally, the goal, each Check with its comment, then the Evidence folder and one row per file with its size and an Open button. A session filed before schema version 2 shows its Verdict Report's text in place of the Checks. An unreadable Session Timeline shows why, and only Open folder.
+- **Actions.** Under the Evidence list sit Copy paths, Open folder and Play video. Play video opens the Verification Video, or the Raw Recording when there is none. "Play at 1:12" on a Check starts `mpv` at that moment in the Verification Video. Without `mpv`, the default player opens the video from the start. When an open fails, one line above the buttons says what happened and what to do next ("Couldn't open billing_14-03-22_needs-fixes_report.md: it is no longer in ~/Videos/keek/billing/2026-12-08. Look for it with Open folder."), until the next open succeeds or another session is selected.
+
+`keek history --json` prints the sessions of the last 30 days, and `--limit <n>` prints the newest `n` from any day instead, which the widget uses. It is the widget's second contract beside `bar.json`. It exits 0 with the JSON on stdout. On an error it exits 1 with one sentence on stderr and nothing on stdout. A missing `<videos>/keek` folder is not an error: it prints `{"version":1,"sessions":[]}`.
+
+```json
+{
+  "version": 1,
+  "sessions": [
+    {
+      "project": "billing",
+      "date": "2026-12-08",
+      "stem": "billing_14-03-22_needs-fixes",
+      "verdict": "needs_fixes",
+      "folder": "/home/me/Videos/keek/billing/2026-12-08",
+      "evidence": [
+        {"kind": "verification_video", "path": "…/billing_14-03-22_needs-fixes_verification.mp4", "size": {"bytes": 18000000}},
+        {"kind": "action_log", "path": "…/billing_14-03-22_needs-fixes_actions", "size": {"files": 88}}
+      ],
+      "record": {"kind": "full", "close": {"goal": "…", "checks": []}, "ran_ms": 408000}
+    }
+  ]
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `project`, `date` | The Project and the date folder, `YYYY-MM-DD` in local time. |
+| `stem` | The shared start of the session's file names, `<project>_<HH-MM-SS>_<verdict>`. |
+| `verdict` | `pass`, `needs_fixes`, `partly_verified` or `incomplete`, read from the file names. |
+| `folder` | The date folder that holds the files. |
+| `evidence` | One entry per filed file: `kind` (`verification_video`, `raw_recording`, `verdict_report`, `session_timeline`, `action_log`), its absolute `path`, and `size` as `bytes` or, for the Action Log, `files`. |
+| `record` | `full` with the Session Timeline's `close` record and `ran_ms`, `names_only` for a session filed before schema version 2, or `unreadable` with a `reason`. |
+
+A widget that meets a `version` it doesn't know lists nothing and says "This keek lists history in a newer format. Update the keek widget."
 
 keek's notifications carry the keek logo. keek still sends as `omarchy-action` and adds `-i keek`, because the shell lets only that sender through Do Not Disturb and keeps its toasts out of history. At start the daemon installs the logo at `$XDG_DATA_HOME/icons/hicolor/<size>/apps/keek.png` for 48x48, 64x64 and 128x128, and rewrites a file only when it is missing or its bytes differ. The shell reads icons when it starts, so after the first install the logo appears from the next shell start, such as the next login. *(my call)*
 
