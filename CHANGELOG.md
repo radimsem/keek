@@ -4,6 +4,8 @@ What changed in each keek release, for a person who uses it. The format follows 
 
 ## Unreleased
 
+## 0.3.0 - 2026-11-29
+
 ### Added
 
 - Hover or click Checked in the Session Footer to see the running session's Verification Checklist, with the Check being checked marked.
@@ -24,7 +26,6 @@ What changed in each keek release, for a person who uses it. The format follows 
 ### Fixed
 
 - A rail card shows its session's shortcut only once you have added the bind, so it never names a key that does nothing.
-
 - The Check in progress is now a blue-outlined tick with a dot in its centre, the same size as the other ticks, in place of a ring that sat off-centre.
 - A long Check or comment wraps inside the Verdict panel, so the panel keeps its width and stays centred instead of stretching across the Session Window.
 - A window you open on the Agents Workspace, such as the Evidence folder or a Verification Video, now covers the rail cards instead of sitting under them.
