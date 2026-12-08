@@ -122,8 +122,13 @@ fn main() -> Result<std::process::ExitCode> {
             }
         }),
         Command::History { json: false, .. } => {
-            eprintln!("The History window isn't built yet. Use keek history --json.");
-            Ok(std::process::ExitCode::FAILURE)
+            let runtime = history_runtime()?;
+            let keek_root = keek_root(&runtime).map_err(|error| error.to_string());
+            Ok(keek::viewer::history_app::run(
+                keek_root,
+                std::sync::Arc::new(keek::process::HostRunner),
+                runtime,
+            ))
         }
         Command::Daemon => {
             let paths = daemon_logging()?;
@@ -163,12 +168,26 @@ fn main() -> Result<std::process::ExitCode> {
 }
 
 fn print_history(limit: Option<usize>) -> Result<()> {
-    let runtime = tokio::runtime::Builder::new_current_thread()
+    let runtime = history_runtime()?;
+    let json = history::list_json(
+        &keek_root(&runtime)?,
+        chrono::Local::now().date_naive(),
+        limit,
+    )?;
+    println!("{json}");
+    Ok(())
+}
+
+fn history_runtime() -> Result<tokio::runtime::Runtime> {
+    tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
         .context(
             "Cannot start History. Check available system resources, then run keek history again.",
-        )?;
+        )
+}
+
+fn keek_root(runtime: &tokio::runtime::Runtime) -> Result<PathBuf> {
     let videos = runtime
         .block_on(evidence::videos_dir(&keek::process::HostRunner))
         .map_err(|error| match error {
@@ -178,13 +197,7 @@ fn print_history(limit: Option<usize>) -> Result<()> {
             ),
             error @ EvidenceError::Filing { .. } => error.into(),
         })?;
-    let json = history::list_json(
-        &videos.join("keek"),
-        chrono::Local::now().date_naive(),
-        limit,
-    )?;
-    println!("{json}");
-    Ok(())
+    Ok(videos.join("keek"))
 }
 
 fn sign_ins(command: SignInsCommand) -> Result<std::process::ExitCode> {
