@@ -97,6 +97,7 @@ pub struct Dependencies {
     pub delegate: Option<crate::session::delegate::Delegate>,
 }
 pub struct Prepared {
+    project: String,
     opener: Option<watch::Receiver<()>>,
     result: Result<Opening, SessionError>,
     reply: oneshot::Sender<Response>,

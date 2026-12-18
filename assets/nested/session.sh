@@ -29,8 +29,20 @@ for _ in $(seq 1 100); do
   sleep 0.05
 done
 
-hyprctl plugin list -j >"$KEEK_SESSION/plugins.json"
 hyprctl version -j >"$KEEK_SESSION/hyprland-version.json"
+
+plugin_tmp="$KEEK_SESSION/plugins.json.tmp"
+SECONDS=0
+while :; do
+  hyprctl plugin list -j >"$plugin_tmp" 2>/dev/null
+  mv -f "$plugin_tmp" "$KEEK_SESSION/plugins.json"
+  if jq -e 'type == "array" and any(.[]; .name == "cua-hyprland-plugin")' "$KEEK_SESSION/plugins.json" >/dev/null 2>&1; then
+    break
+  fi
+  kill -0 "$hypr_pid" 2>/dev/null || { echo "Hyprland exited during start" >"$KEEK_SESSION/session.err"; exit 1; }
+  [ "$SECONDS" -ge 5 ] && break
+  sleep 0.1
+done
 
 hyprctl eval "hl.exec_cmd('/keek/nested/start-app.sh')" >"$KEEK_SESSION/exec.log" 2>&1
 

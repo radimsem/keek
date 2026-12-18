@@ -25,6 +25,7 @@ What changed in each keek release, for a person who uses it. The format follows 
 
 ### Fixed
 
+- `open_session` waits up to 5 seconds for `cua-hyprland-plugin` to finish loading before refusing, distinguishes an unreadable plugin list from a missing plugin, and logs every refusal at warn level in `daemon.log`.
 - An "added" tag keeps its size beside a Check that wraps, instead of stretching to the Check's height.
 - A rail card shows its session's shortcut only once you have added the bind, so it never names a key that does nothing.
 

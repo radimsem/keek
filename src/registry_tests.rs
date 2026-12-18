@@ -678,3 +678,6 @@ mod profile;
 
 #[path = "registry_tools_tests.rs"]
 mod tools;
+
+#[path = "registry_refusal_log_tests.rs"]
+mod refusal_logs;
