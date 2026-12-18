@@ -8,6 +8,7 @@ pub mod config;
 pub mod connect_exec;
 pub mod daemon;
 pub mod daemon_client;
+pub mod daemon_launch;
 mod default_browser;
 pub mod driver;
 pub mod editor;

@@ -6,7 +6,7 @@ use crate::ipc::{Event, LastAction, SessionSnapshot, SessionState};
 struct NoDaemon;
 
 impl DaemonStarter for NoDaemon {
-    fn start(&mut self) -> io::Result<()> {
+    async fn start(&mut self) -> io::Result<()> {
         Ok(())
     }
 }
@@ -14,7 +14,7 @@ impl DaemonStarter for NoDaemon {
 struct BrokenStarter;
 
 impl DaemonStarter for BrokenStarter {
-    fn start(&mut self) -> io::Result<()> {
+    async fn start(&mut self) -> io::Result<()> {
         Err(io::Error::from(io::ErrorKind::PermissionDenied))
     }
 }
@@ -305,19 +305,6 @@ async fn a_cancelled_request_tells_the_daemon_and_drops_its_pending_reply() {
     assert!(matches!(result, Err(RequestError::Cancelled)), "{result:?}");
     assert_eq!(next, Some(Message::Cancel { id }));
     assert!(client.pending.lock().await.replies.is_empty());
-}
-
-#[tokio::test]
-async fn a_started_daemon_writes_its_stderr_to_the_daemon_log() {
-    let dir = tempfile::tempdir().unwrap();
-    let log = dir.path().join("state/daemon.log");
-    // `sh daemon` finds no script named daemon in `/` and says so on stderr.
-    let mut starter = ProcessStarter::new("/bin/sh".into(), log.clone());
-
-    starter.start().unwrap();
-    starter.child.as_mut().unwrap().wait().await.unwrap();
-
-    assert!(std::fs::read_to_string(&log).unwrap().contains("daemon"));
 }
 
 fn executable_build_nanos() -> u64 {
