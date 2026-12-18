@@ -289,8 +289,12 @@ impl Actor {
         open_reply: oneshot::Sender<Response>,
     ) -> Finished {
         self.remove_cancelled_folder().await;
+        let response = self.mask_reply(refusal(error));
+        if let Response::Refused { message } = &response {
+            tracing::warn!(session = %self.name, reason = %message, "open_session refused");
+        }
         Finished {
-            response: self.mask_reply(refusal(error)),
+            response,
             name: self.name,
             reply: Some(open_reply),
             held: Vec::new(),

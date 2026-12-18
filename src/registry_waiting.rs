@@ -31,6 +31,7 @@ fn opener_gone(opener: Option<&watch::Receiver<()>>) -> bool {
 impl Registry {
     pub async fn prepared(&mut self, prepared: Prepared) {
         let Prepared {
+            project,
             result,
             reply,
             opener,
@@ -38,9 +39,9 @@ impl Registry {
         let opening = match result {
             Ok(opening) => opening,
             Err(error) => {
-                let _ = reply.send(Response::Refused {
-                    message: error.to_string(),
-                });
+                let message = error.to_string();
+                opening::log_open_refusal(None, &project, &message);
+                let _ = reply.send(Response::Refused { message });
                 return;
             }
         };
@@ -53,9 +54,9 @@ impl Registry {
                 .iter()
                 .any(|waiter| waiter.opening.worktree == opening.worktree)
         {
-            let _ = reply.send(Response::Refused {
-                message: opening::already_open(&opening.worktree).to_string(),
-            });
+            let message = opening::already_open(&opening.worktree).to_string();
+            opening::log_open_refusal(None, &opening.project, &message);
+            let _ = reply.send(Response::Refused { message });
         } else if self.waiting.is_empty() && self.sessions.len() < self.dependencies.cap {
             self.open_now(opening, opener, reply).await;
         } else {
@@ -117,6 +118,7 @@ impl Registry {
             };
         };
 
+        opening::log_open_refusal(None, &waiter.opening.project, DEVELOPER_CANCELLED);
         let _ = waiter.reply.send(Response::Refused {
             message: DEVELOPER_CANCELLED.into(),
         });
@@ -138,9 +140,9 @@ impl Registry {
             }
             let waited = now.duration_since(waiter.since);
             if waited >= WAIT_LIMIT {
-                let _ = waiter.reply.send(Response::Refused {
-                    message: no_place_refusal(running),
-                });
+                let message = no_place_refusal(running);
+                opening::log_open_refusal(None, &waiter.opening.project, &message);
+                let _ = waiter.reply.send(Response::Refused { message });
                 continue;
             }
             if now.duration_since(waiter.progressed) >= PROGRESS_EVERY {

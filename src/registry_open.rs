@@ -27,11 +27,14 @@ impl Registry {
     ) {
         let Caller { mut opener, events } = caller;
         if matches!(self.lifecycle, Lifecycle::ShuttingDown) {
+            let message = "keek is ShuttingDown. Start keek again to open an Agent Session.";
+            log_open_refusal(None, &project, message);
             let _ = reply.send(Response::Refused {
-                message: "keek is ShuttingDown. Start keek again to open an Agent Session.".into(),
+                message: message.into(),
             });
             return;
         }
+        let prepared_project = project.clone();
         let host = self.dependencies.host.clone();
         let runner = Arc::clone(&self.dependencies.runner);
         let sessions_dir = self.dependencies.sessions_dir.clone();
@@ -80,7 +83,12 @@ impl Registry {
                 () = async { match &mut opener { Some(receiver) => { let _ = receiver.changed().await; }, None => std::future::pending().await } } => Err(SessionError::Refused("The coding agent disconnected during setup. Open a new Agent Session.".into())),
                 result = preparing => result,
             };
-            Prepared { result, reply, opener }
+            Prepared {
+                project: prepared_project,
+                result,
+                reply,
+                opener,
+            }
         });
     }
     pub(super) async fn open_now(
@@ -89,7 +97,9 @@ impl Registry {
         opener: Option<watch::Receiver<()>>,
         reply: oneshot::Sender<Response>,
     ) {
-        match self.claim(opening, opener).await {
+        let project = opening.project.clone();
+        let mut session = None;
+        match self.claim(opening, opener, &mut session).await {
             Ok((actor, mailbox)) => {
                 let span = tracing::info_span!("session", session = %actor.name);
                 self.tasks.spawn(tracing::Instrument::instrument(
@@ -98,9 +108,9 @@ impl Registry {
                 ));
             }
             Err(error) => {
-                let _ = reply.send(Response::Refused {
-                    message: error.to_string(),
-                });
+                let message = error.to_string();
+                log_open_refusal(session.as_ref(), &project, &message);
+                let _ = reply.send(Response::Refused { message });
             }
         }
     }
@@ -115,6 +125,7 @@ impl Registry {
         &mut self,
         opening: Opening,
         opener: Option<watch::Receiver<()>>,
+        named: &mut Option<SessionName>,
     ) -> Result<(Actor, Inbox), SessionError> {
         let Opening {
             repository,
@@ -229,6 +240,7 @@ impl Registry {
         })
         .await
         .map_err(|e| SessionError::Refused(e.to_string()))??;
+        *named = Some(name.clone());
         let journal = crate::session_journal::Handle::create(
             &self.dependencies.journals_dir,
             crate::session_journal::Journal {
@@ -391,6 +403,13 @@ impl Registry {
             },
             Inbox::new(receiver, close_receiver),
         ))
+    }
+}
+
+pub(super) fn log_open_refusal(session: Option<&SessionName>, project: &str, reason: &str) {
+    match session {
+        Some(session) => tracing::warn!(%session, %reason, "open_session refused"),
+        None => tracing::warn!(%project, %reason, "open_session refused"),
     }
 }
 

@@ -177,50 +177,121 @@ async fn connection_pid(pid: u32) -> Result<u32, SessionError> {
         ))
     })?
 }
+const PLUGIN_WAIT: Duration = Duration::from_secs(5);
+const PLUGIN_POLL: Duration = Duration::from_millis(100);
+
+enum PluginList {
+    Loaded,
+    Absent,
+    Unreadable,
+}
+
+fn classify_plugins(bytes: &[u8]) -> PluginList {
+    let Ok(Value::Array(entries)) = serde_json::from_slice::<Value>(bytes) else {
+        return PluginList::Unreadable;
+    };
+    if entries
+        .iter()
+        .any(|entry| entry.get("name").and_then(Value::as_str) == Some("cua-hyprland-plugin"))
+    {
+        PluginList::Loaded
+    } else {
+        PluginList::Absent
+    }
+}
+
 async fn check_plugin(
     folder: &SessionFolder,
     runner: &dyn ProcessRunner,
 ) -> Result<(), SessionError> {
-    let folder = folder.clone();
-    let (plugins, version) = tokio::task::spawn_blocking(move || {
-        let read = |name: &str| {
-            crate::session_folder::read_sandbox_file(&folder.root().join(name), None).map_err(
-                |error| SessionError::Refused(format!("Cannot read {name}: {error}. Open again.")),
-            )
-        };
-        Ok::<_, SessionError>((read("plugins.json")?, read("hyprland-version.json")?))
+    check_plugin_within(
+        folder,
+        runner,
+        &crate::clock::MonotonicClock,
+        tokio::time::sleep,
+        PLUGIN_WAIT,
+        PLUGIN_POLL,
+    )
+    .await
+}
+
+async fn check_plugin_within<C, F, Fut>(
+    folder: &SessionFolder,
+    runner: &dyn ProcessRunner,
+    clock: &C,
+    mut sleep: F,
+    limit: Duration,
+    poll: Duration,
+) -> Result<(), SessionError>
+where
+    C: crate::clock::Clock,
+    F: FnMut(Duration) -> Fut,
+    Fut: std::future::Future<Output = ()>,
+{
+    let version_folder = folder.clone();
+    let version = tokio::task::spawn_blocking(move || {
+        crate::session_folder::read_sandbox_file(
+            &version_folder.root().join("hyprland-version.json"),
+            None,
+        )
+        .map_err(|error| {
+            SessionError::Refused(format!(
+                "Cannot read hyprland-version.json: {error}. Open again."
+            ))
+        })
     })
     .await
     .map_err(|e| SessionError::Refused(e.to_string()))??;
-    let plugins = serde_json::from_slice::<Value>(&plugins).ok();
-    let version = serde_json::from_slice::<Value>(&version)
-        .ok()
-        .and_then(|value| {
-            value
-                .get("version")
-                .and_then(Value::as_str)
-                .map(str::to_owned)
-        })
-        .unwrap_or_else(|| "unknown".into());
-    if plugins
-        .as_ref()
-        .and_then(Value::as_array)
-        .is_some_and(|entries| {
-            entries.iter().any(|entry| {
-                entry.get("name").and_then(Value::as_str) == Some("cua-hyprland-plugin")
+    let start = clock.now();
+    let status = loop {
+        let plugins_folder = folder.clone();
+        let plugins = tokio::task::spawn_blocking(move || {
+            crate::session_folder::read_sandbox_file(
+                &plugins_folder.root().join("plugins.json"),
+                None,
+            )
+            .map_err(|error| {
+                SessionError::Refused(format!("Cannot read plugins.json: {error}. Open again."))
             })
         })
-    {
-        return Ok(());
-    }
-    let package = runner
-        .output("pacman", &["-Q", "cua-hyprland-plugin"], None)
         .await
-        .unwrap_or_else(|e| e.to_string());
-    Err(SessionError::Refused(format!(
-        "Agent Session refused because cua-hyprland-plugin did not load. Hyprland: {version}; plugin package: {package}. Install matching Hyprland and plugin packages, then retry."
-    )))
+        .map_err(|e| SessionError::Refused(e.to_string()))??;
+        let status = classify_plugins(&plugins);
+        if matches!(status, PluginList::Loaded) {
+            return Ok(());
+        }
+        let elapsed = clock.now().saturating_duration_since(start);
+        if elapsed >= limit {
+            break status;
+        }
+        sleep(poll.min(limit.saturating_sub(elapsed))).await;
+    };
+    match status {
+        PluginList::Loaded => Ok(()),
+        PluginList::Unreadable => Err(SessionError::Refused(
+            "Agent Session refused because the Hyprland plugin list could not be read. Retry open_session.".into(),
+        )),
+        PluginList::Absent => {
+            let version = serde_json::from_slice::<Value>(&version)
+                .ok()
+                .and_then(|value| {
+                    value
+                        .get("version")
+                        .and_then(Value::as_str)
+                        .map(str::to_owned)
+                })
+                .unwrap_or_else(|| "unknown".into());
+            let package = runner
+                .output("pacman", &["-Q", "cua-hyprland-plugin"], None)
+                .await
+                .unwrap_or_else(|e| e.to_string());
+            Err(SessionError::Refused(format!(
+                "Agent Session refused because cua-hyprland-plugin did not load. Hyprland: {version}; plugin package: {package}. Install matching Hyprland and plugin packages, then retry."
+            )))
+        }
+    }
 }
+
 struct SandboxDriver {
     guard: Option<crate::window_guard::Guard>,
     window: Option<crate::compositor::WindowAddress>,
@@ -272,136 +343,8 @@ impl Driver for SandboxDriver {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::process::ProcessError;
-    use std::path::Path;
-
-    struct FakeRunner;
-    impl ProcessRunner for FakeRunner {
-        fn output<'a>(
-            &'a self,
-            program: &'a str,
-            args: &'a [&'a str],
-            _: Option<&'a Path>,
-        ) -> std::pin::Pin<
-            Box<dyn std::future::Future<Output = Result<String, ProcessError>> + Send + 'a>,
-        > {
-            Box::pin(async move {
-                assert_eq!(program, "pacman");
-                assert_eq!(args, ["-Q", "cua-hyprland-plugin"]);
-                Ok("cua-hyprland-plugin 0.38.0-7".into())
-            })
-        }
-    }
-    fn folder(root: &Path, plugins: &str) -> SessionFolder {
-        let name = "app_12-00-00".parse().unwrap();
-        let folder = SessionFolder::new(root, &name);
-        std::fs::create_dir_all(folder.root()).unwrap();
-        std::fs::write(folder.root().join("plugins.json"), plugins).unwrap();
-        std::fs::write(
-            folder.root().join("hyprland-version.json"),
-            r#"{"version":"0.56.2"}"#,
-        )
-        .unwrap();
-        folder
-    }
-    #[tokio::test]
-    async fn a_plugin_that_did_not_load_names_both_versions() {
-        let root = tempfile::tempdir().unwrap();
-        let folder = folder(root.path(), "[]");
-        let error = check_plugin(&folder, &FakeRunner)
-            .await
-            .unwrap_err()
-            .to_string();
-        assert!(error.contains("0.56.2"), "{error}");
-        assert!(error.contains("0.38.0-7"), "{error}");
-    }
-    #[tokio::test]
-    async fn an_empty_plugin_probe_still_names_both_versions() {
-        let root = tempfile::tempdir().unwrap();
-        let folder = folder(root.path(), "");
-        let error = check_plugin(&folder, &FakeRunner)
-            .await
-            .unwrap_err()
-            .to_string();
-        assert!(error.contains("0.56.2"), "{error}");
-        assert!(error.contains("0.38.0-7"), "{error}");
-    }
-    #[tokio::test]
-    async fn a_loaded_plugin_allows_the_session() {
-        let root = tempfile::tempdir().unwrap();
-        let folder = folder(root.path(), r#"[{"name":"cua-hyprland-plugin"}]"#);
-        check_plugin(&folder, &FakeRunner).await.unwrap();
-    }
-    #[tokio::test]
-    async fn probe_refuses_symlinks_and_names_the_file() {
-        use std::os::unix::fs::symlink;
-        let root = tempfile::tempdir().unwrap();
-        let folder = folder(root.path(), "[]");
-        let path = folder.root().join("plugins.json");
-        std::fs::remove_file(&path).unwrap();
-        symlink(root.path().join("target"), &path).unwrap();
-        std::fs::write(root.path().join("target"), "[]").unwrap();
-        let error = check_plugin(&folder, &FakeRunner)
-            .await
-            .unwrap_err()
-            .to_string();
-        assert!(error.contains("plugins.json"), "{error}");
-    }
-    #[tokio::test]
-    async fn probe_refuses_fifos_and_names_the_file() {
-        use std::os::unix::ffi::OsStrExt;
-        let root = tempfile::tempdir().unwrap();
-        let folder = folder(root.path(), "[]");
-        let path = folder.root().join("hyprland-version.json");
-        std::fs::remove_file(&path).unwrap();
-        let path = std::ffi::CString::new(path.as_os_str().as_bytes()).unwrap();
-        assert_eq!(unsafe { libc::mkfifo(path.as_ptr(), 0o600) }, 0);
-        let error = check_plugin(&folder, &FakeRunner)
-            .await
-            .unwrap_err()
-            .to_string();
-        assert!(error.contains("hyprland-version.json"), "{error}");
-    }
-    #[tokio::test]
-    async fn plugin_refusal_only_includes_the_version_field() {
-        let root = tempfile::tempdir().unwrap();
-        let folder = folder(root.path(), "[]");
-        std::fs::write(
-            folder.root().join("hyprland-version.json"),
-            r#"{"version":"0.56.2","private":"must-not-appear"}"#,
-        )
-        .unwrap();
-        let error = check_plugin(&folder, &FakeRunner)
-            .await
-            .unwrap_err()
-            .to_string();
-        assert!(
-            error.contains("0.56.2") && error.contains("0.38.0-7"),
-            "{error}"
-        );
-        assert!(!error.contains("must-not-appear"), "{error}");
-    }
-    #[tokio::test]
-    async fn oversized_probe_is_bounded() {
-        let root = tempfile::tempdir().unwrap();
-        let folder = folder(root.path(), "[]");
-        std::fs::write(
-            folder.root().join("hyprland-version.json"),
-            format!(
-                "{{\"version\":\"0.56.2\",\"padding\":\"{}\"}}",
-                "x".repeat(70_000)
-            ),
-        )
-        .unwrap();
-        let error = check_plugin(&folder, &FakeRunner)
-            .await
-            .unwrap_err()
-            .to_string();
-        assert!(error.len() < 2000, "refusal exposed oversized content");
-    }
-}
+#[path = "session_factory_plugin_tests.rs"]
+mod tests;
 
 #[cfg(test)]
 #[path = "session_factory_guard_tests.rs"]
