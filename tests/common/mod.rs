@@ -58,8 +58,14 @@ impl TestEnv {
 
     pub fn keek(&self, subcommand: &str) -> Command {
         let mut command = Command::new(env!("CARGO_BIN_EXE_keek"));
+        command.arg(subcommand);
+        self.isolate(&mut command);
         command
-            .arg(subcommand)
+    }
+
+    /// Gives any command, such as `systemd-run` around keek, this throwaway environment.
+    pub fn isolate(&self, command: &mut Command) {
+        command
             .env_clear()
             .env("HOME", self.dir.path())
             .env("XDG_RUNTIME_DIR", self.runtime_dir())
@@ -68,7 +74,6 @@ impl TestEnv {
             .env("WAYLAND_DISPLAY", FAKE_WAYLAND_DISPLAY)
             .env("HYPRLAND_INSTANCE_SIGNATURE", FAKE_HYPRLAND_SIGNATURE)
             .kill_on_drop(true);
-        command
     }
 
     pub async fn connect_mcp(&self) -> Result<McpClient> {

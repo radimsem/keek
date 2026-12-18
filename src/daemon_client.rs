@@ -4,10 +4,7 @@
 use std::cmp;
 use std::collections::HashMap;
 use std::io;
-use std::os::unix::fs::OpenOptionsExt;
-use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
-use std::process::Stdio;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
@@ -20,74 +17,13 @@ use tokio::task::JoinHandle;
 
 use crate::VERSION;
 use crate::build_id::BuildId;
+use crate::daemon_launch::DaemonStarter;
 use crate::ipc::{Connection, DaemonStatus, IpcError, Message, Request, RequestId, Response};
 use crate::ipc::{ConnectionReader, ConnectionWriter, Event};
 use crate::paths::Paths;
 use crate::session_folder::SessionName;
 
 const RETRY_INTERVAL: Duration = Duration::from_millis(25);
-
-pub trait DaemonStarter {
-    /// Called on every retry while no daemon answers, so one start can see many calls.
-    fn start(&mut self) -> io::Result<()>;
-}
-
-/// The daemon inherits this process's environment, which is how it gets the host's
-/// Wayland and Hyprland variables.
-#[derive(Debug)]
-pub struct ProcessStarter {
-    executable: PathBuf,
-    log: PathBuf,
-    child: Option<tokio::process::Child>,
-}
-
-impl ProcessStarter {
-    #[must_use]
-    pub fn new(executable: PathBuf, log: PathBuf) -> Self {
-        Self {
-            executable,
-            log,
-            child: None,
-        }
-    }
-}
-
-impl DaemonStarter for ProcessStarter {
-    fn start(&mut self) -> io::Result<()> {
-        if let Some(child) = &mut self.child {
-            match child.try_wait()? {
-                // Still starting, so it only needs more time.
-                None => return Ok(()),
-                // It lost the lock to a daemon that is exiting, so start another.
-                Some(status) if status.success() => {}
-                Some(status) => {
-                    return Err(io::Error::other(format!(
-                        "keek daemon exited with {status}"
-                    )));
-                }
-            }
-        }
-        // GTK and a panic report a fatal error only on stderr, then exit.
-        if let Some(folder) = self.log.parent() {
-            std::fs::create_dir_all(folder)?;
-        }
-        let log = std::fs::File::options()
-            .create(true)
-            .append(true)
-            .mode(0o600)
-            .open(&self.log)?;
-        let mut command = std::process::Command::new(&self.executable);
-        command
-            .arg("daemon")
-            .current_dir("/")
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(log)
-            .process_group(0);
-        self.child = Some(tokio::process::Command::from(command).spawn()?);
-        Ok(())
-    }
-}
 
 #[derive(Debug, thiserror::Error)]
 pub enum RequestError {
@@ -210,10 +146,13 @@ async fn retry_until_connected(
                     io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused
                 ) =>
             {
-                starter.start().map_err(|source| ConnectError::Start {
-                    log: paths.daemon_log(),
-                    source,
-                })?;
+                starter
+                    .start()
+                    .await
+                    .map_err(|source| ConnectError::Start {
+                        log: paths.daemon_log(),
+                        source,
+                    })?;
             }
             Err(error) => return Err(ConnectError::Connect(error)),
         }

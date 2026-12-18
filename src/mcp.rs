@@ -1,5 +1,6 @@
 use crate::VERSION;
-use crate::daemon_client::{self, DaemonClient, ProcessStarter};
+use crate::daemon_client::{self, DaemonClient};
+use crate::daemon_launch::ProcessStarter;
 use crate::ipc::{Event, Request, Response};
 use crate::paths::Paths;
 use crate::verifier_protocol::VERIFIER_PROTOCOL;
