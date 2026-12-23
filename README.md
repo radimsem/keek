@@ -46,14 +46,17 @@ keek runs on Omarchy only. It needs:
 2. Download Cua Driver 0.38.0 from its [`trycua/cua` GitHub release](https://github.com/trycua/cua/releases/tag/cua-driver-rs-v0.38.0), verify its SHA-256 digest against the release's `checksums.txt`, and extract the driver into the path keek reads. The release also publishes a `.sigstore.json` bundle for the same archive.
 
    ```sh
-   dir=~/.cua-driver/packages/releases/0.38.0-x86_64-unknown-linux-gnu
-   tmp=$(mktemp -d)
-   mkdir -p "$dir"
-   curl -fsSL -o "$tmp/cua-driver-0.38.0.tar.gz" \
-     https://github.com/trycua/cua/releases/download/cua-driver-rs-v0.38.0/cua-driver-rs-0.38.0-linux-x86_64-binary.tar.gz
-   echo "31ab9709dd91ce73677e49b9f3e75c6f0d3e4d9625c286c9e58262bfbea698dd  $tmp/cua-driver-0.38.0.tar.gz" | sha256sum -c -
-   tar -xzf "$tmp/cua-driver-0.38.0.tar.gz" -C "$dir" cua-driver cua-cursor-theme
-   rm -rf "$tmp"
+   (
+     set -euo pipefail
+     dir=~/.cua-driver/packages/releases/0.38.0-x86_64-unknown-linux-gnu
+     tmp=$(mktemp -d)
+     trap 'rm -rf "$tmp"' EXIT
+     curl -fsSL -o "$tmp/cua-driver-0.38.0.tar.gz" \
+       https://github.com/trycua/cua/releases/download/cua-driver-rs-v0.38.0/cua-driver-rs-0.38.0-linux-x86_64-binary.tar.gz &&
+     echo "31ab9709dd91ce73677e49b9f3e75c6f0d3e4d9625c286c9e58262bfbea698dd  $tmp/cua-driver-0.38.0.tar.gz" | sha256sum -c - &&
+     mkdir -p "$dir" &&
+     tar -xzf "$tmp/cua-driver-0.38.0.tar.gz" -C "$dir" cua-driver cua-cursor-theme
+   )
    ```
 
    This runs no remote installer script, leaves your shell rc files untouched and changes no coding agent configuration. Every MCP server, skill and Hyprland bind step below is explicit and opt-in.
