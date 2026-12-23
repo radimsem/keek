@@ -59,6 +59,12 @@ async fn a_successful_edit_files_the_video_and_maps_report_times() {
     let report = std::fs::read_to_string(value["evidence"]["report"].as_str().unwrap()).unwrap();
     assert!(report.contains("Passed at 0:00"), "{report}");
     assert!(!report.contains("## Verification Video"), "{report}");
+    let timeline = SessionTimeline::parse(
+        &std::fs::read_to_string(value["evidence"]["timeline"].as_str().unwrap()).unwrap(),
+    )
+    .unwrap();
+    let close = timeline.close_record().expect("a close record");
+    assert_eq!(close.checks[0].chapter_ms, Some(Millis(0)));
 }
 
 #[tokio::test]
@@ -93,4 +99,24 @@ async fn ending_publishes_filed_evidence_and_the_final_run_duration() {
         end.verification.as_ref().unwrap().parent().unwrap()
     );
     assert!(end.video_length.0 > 0);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_incomplete_session_files_its_checks_with_their_chapters() {
+    let root = tempfile::tempdir().unwrap();
+    let actor = start_actor(root.path(), "app_12-00-00", false).await;
+    std::fs::write(actor.folder.recording(), b"raw recording").unwrap();
+    actor.render_succeeds.store(true, Ordering::SeqCst);
+    close_tests::mark(&actor, 1).await.await.unwrap();
+    tokio::time::advance(Duration::from_secs(300)).await;
+    let Response::Closed(value) = actor.task.await.unwrap().response else {
+        panic!("no Evidence")
+    };
+    assert!(value["incomplete"].is_string(), "{value}");
+    let timeline = SessionTimeline::parse(
+        &std::fs::read_to_string(value["evidence"]["timeline"].as_str().unwrap()).unwrap(),
+    )
+    .unwrap();
+    let close = timeline.close_record().expect("a close record");
+    assert_eq!(close.checks[0].chapter_ms, Some(Millis(0)));
 }

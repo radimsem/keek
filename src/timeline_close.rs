@@ -2,6 +2,7 @@ use chrono::{DateTime, FixedOffset, Local};
 use serde::{Deserialize, Serialize};
 
 use crate::attempts::Attempt;
+use crate::chapters::{Chapter, chapter_start};
 use crate::checklist::{Check, IncompleteReason, Mark, SessionEnd};
 use crate::report::VideoTimeMap;
 use crate::revision::Revision;
@@ -36,6 +37,9 @@ pub struct ClosedCheck {
     pub comment: Option<String>,
     /// Time in the Verification Video, using the same map as the Verdict Report.
     pub video_ms: Option<Millis>,
+    /// Start of the Check's chapter. `None` when it has no chapter or was filed before chapters.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chapter_ms: Option<Millis>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -86,6 +90,7 @@ pub struct CloseInputs<'a> {
     pub ended_at: DateTime<Local>,
     pub checks: &'a [Check],
     pub time_map: &'a dyn VideoTimeMap,
+    pub chapters: &'a [Chapter],
     pub notes: Vec<SessionNote>,
 }
 
@@ -114,6 +119,7 @@ pub fn build(input: CloseInputs<'_>) -> CloseRecord {
                 outcome,
                 comment,
                 video_ms,
+                chapter_ms: chapter_start(input.chapters, check.id),
             }
         })
         .collect();
@@ -131,6 +137,7 @@ pub fn build(input: CloseInputs<'_>) -> CloseRecord {
 mod tests {
     use super::{CloseInputs, CloseRecord, ClosedCheck, SessionNote, SignIns, build, notes};
     use crate::attempts::Attempt;
+    use crate::chapters::Chapter;
     use crate::checklist::{Check, IncompleteReason, Mark, SessionEnd, Verdict};
     use crate::report::VideoTimeMap;
     use crate::revision::Revision;
@@ -154,6 +161,7 @@ mod tests {
                 outcome: Some(CheckOutcome::Failed),
                 comment: Some("The total is missing".into()),
                 video_ms: Some(Millis(220_000)),
+                chapter_ms: Some(Millis(180_000)),
             }],
             notes: vec![SessionNote::Attempt { number: Attempt(1) }],
         }
@@ -174,6 +182,15 @@ mod tests {
             SessionTimeline::parse(&text).unwrap().close_record(),
             Some(&record())
         );
+    }
+
+    #[test]
+    fn a_check_filed_before_chapters_reads_and_writes_without_one() {
+        let before =
+            r#"{"id":1,"text":"a","added":false,"outcome":"passed","comment":"","video_ms":5000}"#;
+        let check: ClosedCheck = serde_json::from_str(before).unwrap();
+        assert_eq!(check.chapter_ms, None);
+        assert_eq!(serde_json::to_string(&check).unwrap(), before);
     }
 
     #[test]
@@ -220,10 +237,17 @@ mod tests {
             ended_at: fixture.ended_at.with_timezone(&Local),
             checks: &checks,
             time_map: &Halves,
+            chapters: &[Chapter {
+                start: Millis(1_200),
+                end: Millis(5_000),
+                title: String::new(),
+                checks: vec![CheckId(1)],
+            }],
             notes: fixture.notes,
         });
 
         assert_eq!(close.checks[0].video_ms, Some(Millis(5_000)));
+        assert_eq!(close.checks[0].chapter_ms, Some(Millis(1_200)));
         assert_eq!(close.checks[0].outcome, Some(CheckOutcome::Passed));
         assert_eq!(close.checks[0].comment.as_deref(), Some(""));
         assert_eq!(
@@ -235,6 +259,7 @@ mod tests {
                 outcome: None,
                 comment: None,
                 video_ms: None,
+                chapter_ms: None,
             }
         );
     }

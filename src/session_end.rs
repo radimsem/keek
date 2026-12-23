@@ -184,6 +184,7 @@ impl Actor {
                             self.runner.as_ref(),
                             &self.folder.recording(),
                             timeline,
+                            self.checklist.checks(),
                             &output,
                             &mut progress,
                         )
@@ -194,6 +195,7 @@ impl Actor {
                             self.runner.as_ref(),
                             &self.folder.recording(),
                             timeline,
+                            self.checklist.checks(),
                             &output,
                             &mut progress,
                             reason,
@@ -201,19 +203,7 @@ impl Actor {
                         .await
                     }
                 };
-                card.video_length = edited
-                    .as_ref()
-                    .map(|plan| {
-                        Millis(
-                            plan.output_length().0
-                                + if matches!(end, SessionEnd::Incomplete(_)) {
-                                    crate::title_card::TITLE_CARD.0
-                                } else {
-                                    0
-                                },
-                        )
-                    })
-                    .unwrap_or(Millis(0));
+                card.video_length = edited.as_ref().map_or(Millis(0), |edited| edited.length);
                 let mut inputs = crate::session_evidence::Inputs::at_end(self, elapsed);
                 inputs.profile = inputs.profile.with_saved_sign_ins(saved_sign_ins);
                 match crate::session_evidence::file(inputs, end, videos, summary, edited, timeline)

@@ -555,6 +555,7 @@ impl crate::process::ProcessRunner for EvidenceRunner {
                     assert_eq!(args, ["VIDEOS"]);
                     Ok(self.0.to_string_lossy().into_owned())
                 }
+                "ffprobe" if args.contains(&"stream=width,height") => Ok("640x480".into()),
                 "ffprobe" => Ok("60.0".into()),
                 "fc-match" => {
                     assert_eq!(args, ["-f", "%{family}|%{file}", "JetBrains Mono"]);

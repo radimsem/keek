@@ -194,13 +194,11 @@ pub fn segment_args(
     args.extend(encode_args(frames, out));
     args
 }
-pub fn join_args(list: &Path, out: &Path) -> Vec<String> {
+pub fn join_args(list: &Path, chapters: Option<&Path>, out: &Path) -> Vec<String> {
     let mut args = quiet();
+    args.extend(["-f".into(), "concat".into(), "-i".into(), path(list)]);
+    args.extend(chapters.map(crate::chapters::mux_args).unwrap_or_default());
     args.extend([
-        "-f".into(),
-        "concat".into(),
-        "-i".into(),
-        path(list),
         "-c".into(),
         "copy".into(),
         "-movflags".into(),

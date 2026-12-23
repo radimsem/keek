@@ -61,7 +61,7 @@ The record of every Action in an Agent Session and what it returned.
 _Avoid_: trajectory, trace, history
 
 **Session Timeline**:
-The timed record of an Agent Session's calls, Actions, Check marks, reminders to mark Checks, Help Requests and Takeovers, counted from the start of its Raw Recording. Times in the Verification Video and Verdict Report come from it. At close it also keeps the goal, branch and commit, each Check's text, comment and time in the Verification Video, when the session opened and ended, and its notes.
+The timed record of an Agent Session's calls, Actions, Check marks, reminders to mark Checks, Help Requests and Takeovers, counted from the start of its Raw Recording. Times in the Verification Video and Verdict Report come from it. At close it also keeps the goal, branch and commit, each Check's text, comment, time in the Verification Video and Chapter start, when the session opened and ended, and its notes.
 _Avoid_: action history, activity graph, trace
 
 **Raw Recording**:
@@ -79,6 +79,10 @@ _Avoid_: cut, trim, skip
 **Verification Video**:
 The edited video a reviewer watches: every Action with its effect at real speed, each Idle Stretch as a Fast-forward, and each Takeover as a short blurred stretch. A Help Request's wait is cut.
 _Avoid_: final cut, reel, recording
+
+**Chapter**:
+A stretch of the Verification Video that a video player names on its timeline: the footage that led to one passed or failed Check, or to several marked within a second. Footage of a second or more after the last such Check gets its own.
+_Avoid_: section, segment, marker
 
 ## Delegation
 

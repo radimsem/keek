@@ -1,4 +1,6 @@
 use super::*;
+#[path = "registry_journal_chapter_tests.rs"]
+mod chapters;
 #[path = "registry_journal_fifo_tests.rs"]
 mod fifo;
 #[tokio::test]

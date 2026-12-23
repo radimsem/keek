@@ -197,12 +197,12 @@ Schema version 2 adds a `close` record, written when the Evidence is filed and b
   "revision": {"branch": "feat/42-invoice-pdf", "commit": "9c0a713…", "dirty": false},
   "opened_at": "2026-12-07T14:03:22+01:00",
   "ended_at": "2026-12-07T14:10:10+01:00",
-  "checks": [{"id": 2, "text": "…", "added": false, "outcome": "failed", "comment": "…", "video_ms": 220000}],
+  "checks": [{"id": 2, "text": "…", "added": false, "outcome": "failed", "comment": "…", "video_ms": 220000, "chapter_ms": 180000}],
   "notes": [{"kind": "attempt", "number": 1}, {"kind": "saved_sign_ins"}, {"kind": "stopped_from_bar"}]
 }
 ```
 
-`video_ms` is the Check's mark time in the Verification Video, and `null` when the Check was never marked. A version 1 timeline still reads, with no `close` record. The editor, the Verdict Report and History read the Session Timeline. Cua's `t_ms_from_session_start` stays in the Action Log as recorded, so on 0.38.0 it reads about 1.45 s behind the video.
+`video_ms` is the Check's mark time in the Verification Video, and `null` when the Check was never marked. `chapter_ms` is the start of its [Chapter](#check-chapters). It is absent for a Check without a Chapter and in sessions filed before Chapters. A version 1 timeline still reads, with no `close` record. The editor, the Verdict Report and History read the Session Timeline. Cua's `t_ms_from_session_start` stays in the Action Log as recorded, so on 0.38.0 it reads about 1.45 s behind the video.
 
 ### Verification Video
 
@@ -216,6 +216,18 @@ The Verification Video ([ADR 0004](adr/0004-fast-forward-idle-instead-of-cutting
 A Help Request's wait is cut with nothing in its place, from the later of its start and the end of the last Action's window before it, because the wait is the developer's time, not the agent's ([ADR 0004](adr/0004-fast-forward-idle-instead-of-cutting.md)). Each Takeover shows as about 2 s of its own footage, blurred, with "You were in control" centred on top in navy or cream, whichever reads on the footage's mean brightness. The Verdict Report keeps the wait, the time in control and the reason. Each Takeover's guarded span reaches 150 ms past it on both sides, about twice the 65 ms the video varies against a page's own timestamps. These guards keep a frame with a 2FA code out of the unblurred footage. The same split stays when Cua's render replaces the editor, because that render knows nothing of Takeovers. The Raw Recording keeps the footage.
 
 The margins are starting values to tune against real sessions. The spike's five Actions took 20.3 s raw and 8.9 s edited.
+
+#### Check Chapters
+
+The Verification Video carries MP4 chapters, so `omaview`, `mpv` and other players show which stretch of footage proves which Check. keek works them out from each Check's final mark:
+
+- **Which Checks.** Passed and failed ones, in the order of their marks in the video. Skipped Checks and Takeovers get none.
+- **Span.** From the previous Chapter's end, or 0:00, to the Check's own mark, so a Chapter holds the work that led to it. A Check marked at 0:00 gets a Chapter of 1 s, because players can't show an empty one. *(my call)*
+- **Title.** `✓ 2. <Check text>` or `✗ 2. <Check text>`. The Check text is cut at a word to at most 100 characters, ending in `…`, because `omaview` runs a longer title off the window.
+- **Marks close together.** A mark within 1 s of the one before it shares its Chapter: `✓ 2 Checks: #2, #3`, or `✗ 2 Checks: #3 passed, #7 failed` when they differ.
+- **Tail.** 1 s or more after the last mark becomes `After the last Check`. A shorter tail joins the last Chapter. An Incomplete Session's title card counts as part of the tail.
+
+The Chapters go in as ffmetadata in the pass that joins the segments, which copies the streams, so nothing is encoded again or drawn on the picture. A session with no passed or failed Check gets a video without Chapters. The code for them doesn't depend on keek's editor, so the same step can follow Cua's render when that replaces it. Videos filed before Chapters stay as they are.
 
 ## Evidence
 

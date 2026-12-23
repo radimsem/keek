@@ -3,6 +3,8 @@ mod ffmpeg;
 mod plan;
 pub use plan::*;
 
+use crate::chapters::Chapter;
+use crate::checklist::Check;
 use crate::process::{ProcessError, ProcessRunner};
 use crate::timeline::{Millis, SessionTimeline};
 use std::path::Path;
@@ -31,6 +33,12 @@ pub enum EditError {
     Filesystem(#[from] std::io::Error),
     #[error("Cannot finish the Verification Video filesystem task: {0}. Try the edit again.")]
     Task(#[from] tokio::task::JoinError),
+}
+pub struct Edited {
+    pub plan: EditPlan,
+    pub chapters: Vec<Chapter>,
+    /// The plan's output, plus the title card of an Incomplete Session.
+    pub length: Millis,
 }
 #[derive(Debug, Clone, Copy)]
 pub struct EditProgress {
@@ -67,29 +75,32 @@ pub async fn edit_incomplete(
     runner: &dyn ProcessRunner,
     raw: &Path,
     timeline: &SessionTimeline,
+    checks: &[Check],
     out: &Path,
     progress: &mut (dyn FnMut(EditProgress) + Send),
     reason: &crate::checklist::IncompleteReason,
-) -> Result<EditPlan, EditError> {
-    edit_ending(runner, raw, timeline, out, progress, Some(reason)).await
+) -> Result<Edited, EditError> {
+    edit_ending(runner, raw, timeline, checks, out, progress, Some(reason)).await
 }
 pub async fn edit(
     runner: &dyn ProcessRunner,
     raw: &Path,
     timeline: &SessionTimeline,
+    checks: &[Check],
     out: &Path,
     on_progress: &mut (dyn FnMut(EditProgress) + Send),
-) -> Result<EditPlan, EditError> {
-    edit_ending(runner, raw, timeline, out, on_progress, None).await
+) -> Result<Edited, EditError> {
+    edit_ending(runner, raw, timeline, checks, out, on_progress, None).await
 }
 async fn edit_ending(
     runner: &dyn ProcessRunner,
     raw: &Path,
     timeline: &SessionTimeline,
+    checks: &[Check],
     out: &Path,
     on_progress: &mut (dyn FnMut(EditProgress) + Send),
     incomplete: Option<&crate::checklist::IncompleteReason>,
-) -> Result<EditPlan, EditError> {
+) -> Result<Edited, EditError> {
     let destination = out.to_owned();
     // The sandbox can plant verification.mp4; remove it before any failure can let Evidence file it.
     tokio::task::spawn_blocking(move || match std::fs::remove_file(destination) {
@@ -110,6 +121,13 @@ async fn edit_ending(
             after: ACTION_AFTER,
         },
     );
+    let card = if incomplete.is_some() {
+        crate::title_card::TITLE_CARD.0
+    } else {
+        0
+    };
+    let length = Millis(plan.output_length().0 + card);
+    let chapters = crate::chapters::check_chapters(checks, &plan, length);
     let font = if incomplete.is_some()
         || plan
             .segments()
@@ -208,11 +226,19 @@ async fn edit_ending(
             .map(|i| format!("file '{i:04}.mp4'\n"))
             .collect::<String>();
         let list_path = list.clone();
-        tokio::task::spawn_blocking(move || std::fs::write(list_path, content)).await??;
+        let metadata = (!chapters.is_empty()).then(|| parts.join("chapters.ffmeta"));
+        let chapter_file = metadata
+            .clone()
+            .map(|path| (path, crate::chapters::ffmetadata(&chapters)));
+        tokio::task::spawn_blocking(move || {
+            std::fs::write(list_path, content)?;
+            chapter_file.map_or(Ok(()), |(path, text)| std::fs::write(path, text))
+        })
+        .await??;
         let joined = parts.join("joined.mp4");
         job(
             runner,
-            &ffmpeg::join_args(&list, &joined),
+            &ffmpeg::join_args(&list, metadata.as_deref(), &joined),
             plan.segments().len(),
             plan.segments().len(),
             &mut |_| {},
@@ -229,7 +255,11 @@ async fn edit_ending(
     if let Err(error) = cleanup {
         tracing::warn!(%error, "could not remove the editor's parts folder");
     }
-    Ok(plan)
+    Ok(Edited {
+        plan,
+        chapters,
+        length,
+    })
 }
 
 pub async fn recording_duration(
@@ -300,6 +330,7 @@ mod tests {
             &Runner,
             &raw,
             &SessionTimeline::new(Millis(0)),
+            &[],
             &out,
             &mut |p| progress.push(p),
         )
@@ -385,11 +416,13 @@ mod takeover_tests {
             &runner,
             &raw,
             &timeline,
+            &[],
             &dir.path().join("verification.mp4"),
             &mut |_| {},
         )
         .await
-        .unwrap();
+        .unwrap()
+        .plan;
         assert_eq!(plan.segments().len(), 3);
         let calls = runner.0.lock().unwrap();
         let probe = &calls[2];
@@ -437,6 +470,7 @@ mod takeover_tests {
             &runner,
             &raw,
             &SessionTimeline::new(Millis(0)),
+            &[],
             &dir.path().join("verification.mp4"),
             &mut |_| {},
             &crate::checklist::IncompleteReason::DesktopStopped,
@@ -454,4 +488,6 @@ mod takeover_tests {
     }
 }
 
+#[cfg(test)]
+mod chapter_tests;
 mod progress;
