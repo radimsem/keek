@@ -106,7 +106,7 @@ impl FooterActions {
 }
 
 /// The bar widget's close cross: a 12px box, a 1.6px round stroke, in the button's CSS colour.
-fn close_cross() -> gtk::DrawingArea {
+pub(super) fn close_cross() -> gtk::DrawingArea {
     let area = gtk::DrawingArea::new();
     area.set_content_width(12);
     area.set_content_height(12);

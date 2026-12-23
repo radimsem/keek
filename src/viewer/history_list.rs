@@ -91,8 +91,8 @@ pub(super) fn verdict_glyph(verdict: HistoryVerdict, size: i32, theme: &Theme) -
     area
 }
 
-/// The list header: the title, the session count and the Close button.
-pub(super) fn header() -> (gtk::Box, gtk::Label, gtk::Button) {
+/// The list header: the title and the session count.
+pub(super) fn header() -> (gtk::Box, gtk::Label) {
     let header = gtk::Box::new(gtk::Orientation::Horizontal, 10);
     header.add_css_class("history-header");
     let title = label("History", &["history-title"]);
@@ -100,38 +100,32 @@ pub(super) fn header() -> (gtk::Box, gtk::Label, gtk::Button) {
     let count = label("", &["dim"]);
     count.set_valign(gtk::Align::Baseline);
     count.set_hexpand(true);
-    let close = gtk::Button::with_label("Close");
-    close.add_css_class("history-close");
-    close.set_valign(gtk::Align::Center);
-    close.set_tooltip_text(Some("Close History and go back (Esc)"));
     header.append(&title);
     header.append(&count);
-    header.append(&close);
-    (header, count, close)
+    (header, count)
 }
 
-/// The list pane while the first scan runs: the header and Close, nothing to list yet.
-pub(super) fn loading() -> (gtk::Box, gtk::Button) {
+/// The list pane while the first scan runs: the header, nothing to list yet.
+pub(super) fn loading() -> gtk::Box {
     let root = pane_box();
-    let (header, _, close) = header();
+    let (header, _) = header();
     root.append(&header);
-    (root, close)
+    root
 }
 
 /// The list pane when there is nothing to list: the videos folder is unknown or unreadable.
-pub(super) fn failed(message: &str) -> (gtk::Box, gtk::Button) {
+pub(super) fn failed(message: &str) -> gtk::Box {
     let root = pane_box();
-    let (header, _, close) = header();
+    let (header, _) = header();
     root.append(&header);
     let text = wrapping(message, &["history-list-note"]);
     text.set_selectable(true);
     root.append(&text);
-    (root, close)
+    root
 }
 
 fn pane_box() -> gtk::Box {
     let root = gtk::Box::new(gtk::Orientation::Vertical, 12);
-    root.add_css_class("history-pane");
     root.add_css_class("history-list");
     root.set_size_request(560, -1);
     root.set_hexpand(false);
@@ -141,7 +135,6 @@ fn pane_box() -> gtk::Box {
 pub(super) struct ListPane {
     pub root: gtk::Box,
     pub search: gtk::Entry,
-    pub close: gtk::Button,
     state: RefCell<ListState>,
     keek_root: PathBuf,
     today: NaiveDate,
@@ -167,7 +160,7 @@ impl ListPane {
         detail: Rc<Detail>,
     ) -> Rc<Self> {
         let root = pane_box();
-        let (header, count, close) = header();
+        let (header, count) = header();
         root.append(&header);
 
         let search = gtk::Entry::new();
@@ -212,7 +205,6 @@ impl ListPane {
         let pane = Rc::new(Self {
             root,
             search,
-            close,
             state: RefCell::new(state),
             keek_root,
             today,

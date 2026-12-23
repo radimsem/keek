@@ -3,12 +3,11 @@ use gtk4 as gtk;
 
 pub(super) fn style(theme: &Theme) -> String {
     format!(
-        "window.history {{background:shade({ink},0.5);color:{foreground};font-family:'JetBrains Mono';font-size:12px;}}
+        "window.history {{background:alpha({background},0.88);color:{foreground};font-family:'JetBrains Mono';font-size:12px;}}
          .history label {{font-family:'JetBrains Mono';}}
-         .history-root {{margin:24px;}}
-         .history-pane {{background:{background};border:1px solid {border};border-radius:8px;}}
-         .history-list {{border-width:2px;padding:16px;}}
-         .history-detail {{padding:24px 28px;font-size:13px;}}
+         .history scrolledwindow, .history viewport {{background:transparent;}}
+         .history-list {{background:alpha({ink},0.25);border-right:1px solid alpha({foreground},0.16);padding:16px;}}
+         .history-detail {{background:transparent;padding:44px 28px 24px;font-size:13px;}}
          .history-header {{margin:0 4px;}}
          .history-title {{font-size:15px;font-weight:700;}}
          .dim {{color:{dim};}}
@@ -19,8 +18,8 @@ pub(super) fn style(theme: &Theme) -> String {
          .tone-partly-verified {{color:{yellow};}}
          .tone-incomplete {{color:{dim};}}
          .history button {{background-image:none;box-shadow:none;text-shadow:none;outline:none;font-family:'JetBrains Mono';}}
-         button.history-close {{min-height:0;margin:-4px -4px -4px 0;padding:2px 8px;border:0;border-radius:6px;background:transparent;color:{dim};font-size:12px;}}
-         button.history-close:hover {{background:alpha({foreground},0.06);color:{foreground};}}
+         button.dismiss {{background:transparent;color:{foreground};border:0;border-radius:6px;padding:0;min-width:32px;min-height:32px;}}
+         button.dismiss:hover {{background:alpha({foreground},0.10);}}
          entry.history-search {{min-height:34px;padding:0 12px;border:1px solid alpha({foreground},0.4);border-radius:6px;background:alpha({foreground},0.04);color:{foreground};box-shadow:none;outline:none;font-family:'JetBrains Mono';font-size:12px;}}
          entry.history-search:focus-within {{border-color:{accent};}}
          entry.history-search image {{-gtk-icon-size:13px;color:{dim};margin-right:10px;}}
@@ -62,8 +61,8 @@ pub(super) fn style(theme: &Theme) -> String {
         green = theme.green,
         red = theme.red,
         yellow = theme.yellow,
-        selected = format!("mix({},{},0.08)", theme.background, theme.accent),
-        selected_edge = format!("mix({},{},0.14)", theme.accent, theme.background),
+        selected = format!("alpha({},0.12)", theme.accent),
+        selected_edge = format!("alpha({},0.65)", theme.accent),
     )
 }
 
@@ -89,3 +88,7 @@ pub(super) fn paint(colour: &str, context: &gtk::cairo::Context) {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "history_style_tests.rs"]
+mod tests;
