@@ -3,7 +3,7 @@ use std::path::Path;
 use chrono::{NaiveDate, NaiveTime};
 
 use super::present::{
-    day_heading, note_words, play_at, ran_text, row_detail, size_text, subtitle, tally,
+    day_heading, note_words, play_at, play_start, ran_text, row_detail, size_text, subtitle, tally,
 };
 use super::{EvidenceFile, EvidenceKind, EvidenceSize, HistoryEntry, HistoryVerdict, Record};
 use crate::attempts::Attempt;
@@ -36,6 +36,7 @@ pub(super) fn needs_fixes_entry() -> HistoryEntry {
                 outcome: Some(CheckOutcome::Failed),
                 comment: Some("The total is missing".into()),
                 video_ms: Some(Millis(72_000)),
+                chapter_ms: None,
             },
             ClosedCheck {
                 id: CheckId(2),
@@ -44,6 +45,7 @@ pub(super) fn needs_fixes_entry() -> HistoryEntry {
                 outcome: Some(CheckOutcome::Skipped),
                 comment: Some("No PDF was available".into()),
                 video_ms: Some(Millis(83_000)),
+                chapter_ms: None,
             },
             ClosedCheck {
                 id: CheckId(3),
@@ -52,6 +54,7 @@ pub(super) fn needs_fixes_entry() -> HistoryEntry {
                 outcome: Some(CheckOutcome::Passed),
                 comment: None,
                 video_ms: Some(Millis(60_000)),
+                chapter_ms: None,
             },
         ],
         notes: vec![SessionNote::Attempt { number: Attempt(1) }],
@@ -180,4 +183,36 @@ fn without_a_verification_video_play_at_is_hidden_and_play_video_takes_the_raw_r
     assert_eq!(play_at(&entry, check), None);
     let raw = entry.folder.join("billing_14-03-22_needs-fixes_raw.mp4");
     assert_eq!(entry.video(), Some(raw.as_path()));
+}
+
+#[test]
+fn play_at_starts_at_the_checks_chapter() {
+    let mut entry = needs_fixes_entry();
+    let Record::Full { close, .. } = &mut entry.record else {
+        panic!("expected a close record");
+    };
+    let mut check = close.checks[0].clone();
+    check.chapter_ms = Some(Millis(60_000));
+    assert_eq!(play_start(&entry, &check), Some(Millis(60_000)));
+    assert_eq!(play_at(&entry, &check).as_deref(), Some("Play at 1:00"));
+}
+
+#[test]
+fn a_check_filed_before_chapters_plays_at_its_mark() {
+    let entry = needs_fixes_entry();
+    let Record::Full { close, .. } = &entry.record else {
+        panic!("expected a close record");
+    };
+    assert_eq!(play_start(&entry, &close.checks[0]), Some(Millis(72_000)));
+}
+
+#[test]
+fn a_skipped_check_has_no_play_at() {
+    let entry = needs_fixes_entry();
+    let Record::Full { close, .. } = &entry.record else {
+        panic!("expected a close record");
+    };
+    assert_eq!(close.checks[1].outcome, Some(CheckOutcome::Skipped));
+    assert_eq!(play_start(&entry, &close.checks[1]), None);
+    assert_eq!(play_at(&entry, &close.checks[1]), None);
 }

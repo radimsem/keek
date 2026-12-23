@@ -1,4 +1,4 @@
-//! Play at: starts mpv at a Check's time in the Verification Video.
+//! Play at: starts mpv at a Check's chapter in the Verification Video.
 
 use std::io::{self, ErrorKind};
 use std::os::unix::process::CommandExt;

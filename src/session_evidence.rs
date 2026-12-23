@@ -1,6 +1,7 @@
 use crate::attempts::{self, Attempt};
+use crate::chapters::Chapter;
 use crate::checklist::{Mark, SessionEnd, Verdict};
-use crate::editor::{EditError, EditPlan};
+use crate::editor::{EditError, Edited};
 use crate::report::{IdentityTimeMap, ReportInputs, VideoTimeMap};
 use crate::session::Actor;
 use crate::timeline::{Millis, SessionTimeline};
@@ -63,7 +64,7 @@ pub async fn file(
     end: SessionEnd,
     videos: Result<PathBuf, String>,
     summary: String,
-    edited: Result<EditPlan, EditError>,
+    edited: Result<Edited, EditError>,
     timeline: &SessionTimeline,
 ) -> Result<Value, String> {
     let (failure, mut value) = match &end {
@@ -108,9 +109,9 @@ pub async fn file(
     let mut timeline = timeline.clone();
     let (filed, actions_error) = tokio::task::spawn_blocking(move || {
         let identity = IdentityTimeMap;
-        let time_map: &dyn VideoTimeMap = match &edited {
-            Ok(plan) => plan,
-            Err(_) => &identity,
+        let (time_map, chapters): (&dyn VideoTimeMap, &[Chapter]) = match &edited {
+            Ok(edited) => (&edited.plan, &edited.chapters),
+            Err(_) => (&identity, &[]),
         };
         if let Ok(videos) = &videos {
             let attempt = if matches!(end, SessionEnd::Verdict(Verdict::NeedsFixes)) {
@@ -125,6 +126,7 @@ pub async fn file(
                 ended_at: ended,
                 checks: &checks,
                 time_map,
+                chapters,
                 notes: timeline_close::notes(&end, attempt, sign_ins),
             }));
             // Write the close record before scrubbing so its metadata is masked too.

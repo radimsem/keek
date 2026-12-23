@@ -1,6 +1,7 @@
 pub mod bar_state;
 pub mod build_id;
 pub mod catalog;
+pub mod chapters;
 pub mod checklist;
 pub mod clock;
 pub mod compositor;

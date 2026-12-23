@@ -231,10 +231,12 @@ fn sign_ins(command: SignInsCommand) -> Result<std::process::ExitCode> {
 async fn run_edit(raw: PathBuf, timeline: PathBuf, out: PathBuf) -> Result<()> {
     let text = tokio::task::spawn_blocking(move || fs::read_to_string(timeline)).await??;
     let timeline = keek::timeline::SessionTimeline::parse(&text)?;
-    let plan = keek::editor::edit(
+    // `keek edit` checks a cut by hand and writes no chapters.
+    let edited = keek::editor::edit(
         &keek::process::HostRunner,
         &raw,
         &timeline,
+        &[],
         &out,
         &mut |progress| {
             eprintln!(
@@ -245,7 +247,8 @@ async fn run_edit(raw: PathBuf, timeline: PathBuf, out: PathBuf) -> Result<()> {
         },
     )
     .await?;
-    let segments: Vec<_> = plan
+    let segments: Vec<_> = edited
+        .plan
         .segments()
         .iter()
         .map(|segment| {
@@ -267,7 +270,7 @@ async fn run_edit(raw: PathBuf, timeline: PathBuf, out: PathBuf) -> Result<()> {
         .collect();
     println!(
         "{}",
-        serde_json::json!({"output_ms": plan.output_length(), "segments": segments})
+        serde_json::json!({"output_ms": edited.plan.output_length(), "segments": segments})
     );
     Ok(())
 }

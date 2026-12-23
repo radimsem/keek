@@ -157,6 +157,7 @@ async fn recover_one(
                     runner,
                     &folder.recording(),
                     &timeline,
+                    &journal.checks,
                     &folder.root().join("verification.mp4"),
                     &mut |_| {},
                     &reason,

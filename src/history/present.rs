@@ -138,10 +138,18 @@ pub fn tally(entry: &HistoryEntry) -> String {
     text
 }
 
-/// Check times refer to the Verification Video. A Raw Recording uses a different clock.
-pub fn play_at(entry: &HistoryEntry, check: &ClosedCheck) -> Option<String> {
+/// The start of the Check's chapter, or its mark in a session filed before chapters.
+/// Both refer to the Verification Video. A Raw Recording uses a different clock.
+pub fn play_start(entry: &HistoryEntry, check: &ClosedCheck) -> Option<Millis> {
     entry.file(EvidenceKind::VerificationVideo)?;
-    Some(format!("Play at {}", ran_text(check.video_ms?)))
+    match check.outcome? {
+        CheckOutcome::Passed | CheckOutcome::Failed => check.chapter_ms.or(check.video_ms),
+        CheckOutcome::Skipped => None,
+    }
+}
+
+pub fn play_at(entry: &HistoryEntry, check: &ClosedCheck) -> Option<String> {
+    Some(format!("Play at {}", ran_text(play_start(entry, check)?)))
 }
 
 pub fn header_count(count: usize, days: i64) -> String {

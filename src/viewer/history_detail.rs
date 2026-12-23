@@ -10,7 +10,7 @@ use super::history_style::paint;
 use super::theme::Theme;
 use super::verdict_view::all_added_note;
 use crate::history::play::{self, HostLauncher};
-use crate::history::present::{evidence_heading, play_at, size_text, subtitle, tally};
+use crate::history::present::{evidence_heading, play_at, play_start, size_text, subtitle, tally};
 use crate::history::{EvidenceFile, EvidenceKind, HistoryEntry, Record};
 use crate::timeline::CheckOutcome;
 use crate::timeline_close::{CloseRecord, ClosedCheck};
@@ -151,7 +151,7 @@ impl Detail {
             line.append(&body);
             if let Some(text) = play_at(entry, check)
                 && let Some(video) = entry.file(EvidenceKind::VerificationVideo)
-                && let Some(at) = check.video_ms
+                && let Some(at) = play_start(entry, check)
             {
                 let button = gtk::Button::with_label(&text);
                 button.add_css_class("play-at");

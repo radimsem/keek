@@ -4,6 +4,10 @@ What changed in each keek release, for a person who uses it. The format follows 
 
 ## Unreleased
 
+### Added
+
+- New Verification Videos carry a Chapter for each passed or failed Check, so your player's timeline shows which footage proves which Check, and Play at in `keek history` starts where that footage does. A skipped Check no longer has a Play at button.
+
 ### Changed
 
 - `keek history` now opens as one translucent split-pane window with no double border or dark outer backdrop, a hairline divider and a top-right close cross.
