@@ -169,16 +169,17 @@ The Bar Widget puts a keek button in the Omarchy bar, with one dot per open sess
 omarchy plugin add https://github.com/radimsem/omarchy-keek --enable
 ```
 
-keek publishes the session state the widget reads. With no session open, the button is hidden.
+keek publishes the session state the widget reads. The button shows whenever keek is installed. With no session open, it shows dimmed and opens the History tab. With `omarchy-keek` 0.2, its session list lets you stop an opening or running session, dismiss an ended card or cancel a waiting verification.
 
 ## Set up a project
 
 Each project needs a Project Profile once per machine. It holds the commands that install and start your app. Ask your agent to run the `keek-setup` skill in the repository. The agent reads the repository, writes the profile to `~/.config/keek/projects/<project>.toml`, and proves that the app starts.
 
-Two things are yours to add, beside the profile:
+Two things are yours to add, beside the profile, and one keeps sign-ins between sessions:
 
 - Test Credentials, in `~/.config/keek/projects/<project>.env`. Use test-only accounts. The agent sees their names, never their values.
 - Test Files, in `~/.config/keek/projects/<project>.files/`. These are sample inputs the app needs, such as a file to upload.
+- Saved Sign-ins, kept in `~/.local/share/keek/sign-ins/<project>/` for the paths the Project Profile lists under `persist`, such as a browser profile, a keyring or an app's config. Sign in once during a Takeover, or import cookies for chosen domains from a host browser with Import sign-in in the Session Footer or `keek sign-ins import <project>`. Run `keek sign-ins forget <project>` to delete them. keek deletes Saved Sign-ins unused for 30 days.
 
 ### Tell your agents when to verify
 
@@ -236,11 +237,15 @@ keek files Evidence under `<videos>/keek/<project>/<date>/`, where `<videos>` is
 
 Attach the video to the pull request by hand.
 
+### History
+
+Run `keek history` to browse past sessions on the History Workspace. You can filter by Verdict or search, inspect each session's Checks and Evidence files, and jump to a Check in the Verification Video with Play at. The Bar Widget's History tab lists the 10 newest sessions and opens the full view from there.
+
 ## Known limitations
 
 - An X11-only app can't run, because Xwayland is off in the sandbox.
 - Evidence stays on your machine. keek uploads none of it. Only a configured Decision Model receives screen state, as described above.
-- Two Agent Sessions can be open at once by default, one per git worktree.
+- Four Agent Sessions can run at once by default, one per git worktree. A fifth waits for a place instead of being refused.
 - During a Takeover the nested desktop types with the `us` layout, whatever your own layout is.
 - A Hyprland update needs a matching `cua-hyprland-plugin` build from Omarchy before keek works again.
 - keek edits the Verification Video with its own ffmpeg editor until Cua Driver can fast-forward idle time ([#11](https://github.com/radimsem/keek/issues/11)).
