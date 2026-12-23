@@ -4,6 +4,8 @@ What changed in each keek release, for a person who uses it. The format follows 
 
 ## Unreleased
 
+## 0.3.0 - 2026-12-23
+
 ### Added
 
 - Hover or click Checked in the Session Footer to see the running session's Verification Checklist, with the Check being checked marked.
