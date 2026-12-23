@@ -332,11 +332,12 @@ Corners follow Hyprland's 8px rounding everywhere keek draws a container: Verdic
 - **Human pointer:** stays the host's white arrow, so the two never read as one.
 
 ### History window
-- **Character:** two panels on the History Workspace, the list at 560px on the left and the selected session filling the rest, 24px apart and 24px from the edges. Both use the Session Card frame: Bar Navy, 2px border, 8px radius.
-- **List header:** "History" in 15px bold, the count in Parchment Dim ("9 sessions · last 30 days"), and Close as dim 12px text at the right.
+- **Character:** one unified translucent split-pane window on the History Workspace, with Hyprland owning the outer gap, 2px border, 8px rounding and window opacity. The base uses Bar Navy at 88% alpha. The left 560px list pane adds a darker translucent tint (`darker_background` at 25% alpha) and a 1px vertical hairline divider (Parchment at 16% alpha); the right detail pane fills the rest transparently over the window base. Scrollable areas stay transparent.
+- **List header:** "History" in 15px bold and the count in Parchment Dim ("9 sessions · last 30 days").
+- **Close:** one Dismiss cross button at the top-right corner of the whole window, visible while loading, on error and when loaded. `Esc` also closes the window and returns to the previous workspace.
 - **Search and chips:** a 34px search field with a 13px search icon, 6px radius and the parchment outline at 40%, Harbor Blue while focused. Under it five 26px pill chips at 11px: All, Pass, Needs fixes, Partly verified, Incomplete. The chosen chip takes the selected row's fill and edge.
 - **Day heading:** "Today", "Yesterday" or "6 December" in Parchment Dim, 10px above its rows.
-- **List row:** 6px radius, 8px by 12px padding. A 16px Verdict icon, the Project in bold and the branch, then the Verdict word in its outcome colour with the notes in Parchment ("attempt 1 of 3", "saved sign-ins"), and how long it ran right-aligned. The selected row has a 1px Harbor Blue edge.
+- **List row:** 6px radius, 8px by 12px padding. A 16px Verdict icon, the Project in bold and the branch, then the Verdict word in its outcome colour with the notes in Parchment ("attempt 1 of 3", "saved sign-ins"), and how long it ran right-aligned. The selected row uses a translucent Harbor Blue fill (12% alpha) and a 1px edge (65% alpha).
 - **Detail header:** the Verdict panel's type scale: the 32px outcome icon, the Verdict word at 22px bold in its outcome colour, then "billing · Checked <branch> at <sha> · Today · ran 6:48" (Verified for a Pass) with the tally right-aligned, as in the Verdict panel header.
 - **Checks:** the Verdict panel's checklist at 14px, with the comment beneath in Parchment Comment, and "Play at 1:12" on the right: a 24px outlined tag at 11px with tabular figures.
 - **Evidence row:** 36px. The kind in bold, the file name, the size right-aligned in a 72px column, then a 28px Open button with the parchment outline at 40%.

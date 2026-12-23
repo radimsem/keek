@@ -4,6 +4,10 @@ What changed in each keek release, for a person who uses it. The format follows 
 
 ## Unreleased
 
+### Changed
+
+- `keek history` now opens as one translucent split-pane window with no double border or dark outer backdrop, a hairline divider and a top-right close cross.
+
 ## 0.3.0 - 2026-12-23
 
 ### Added

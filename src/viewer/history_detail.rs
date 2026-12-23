@@ -30,7 +30,6 @@ pub(super) struct Detail {
 impl Detail {
     pub(super) fn new(theme: Theme, today: NaiveDate, home: Option<PathBuf>) -> Self {
         let root = gtk::Box::new(gtk::Orientation::Vertical, 20);
-        root.add_css_class("history-pane");
         root.add_css_class("history-detail");
         root.set_hexpand(true);
         let content = gtk::Box::new(gtk::Orientation::Vertical, 20);

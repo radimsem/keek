@@ -84,7 +84,7 @@ impl History {
             .decorated(false)
             .build();
         window.add_css_class("history");
-        let root = gtk::Box::new(gtk::Orientation::Horizontal, 24);
+        let root = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         root.add_css_class("history-root");
 
         let today = chrono::Local::now().date_naive();
@@ -92,11 +92,15 @@ impl History {
         let detail = Rc::new(Detail::new(theme.clone(), today, home));
         // The scan reads every timeline in the window, so it runs off the main thread and
         // the window shows, and takes Esc, while it reads.
-        let (loading, close) = history_list::loading();
-        close_on_click(&close, &window);
+        let loading = history_list::loading();
         root.append(&loading);
         root.append(&detail.root);
-        window.set_child(Some(&root));
+        let overlay = gtk::Overlay::new();
+        overlay.set_child(Some(&root));
+        let close = close_button();
+        close_on_click(&close, &window);
+        overlay.add_overlay(&close);
+        window.set_child(Some(&overlay));
         self.load_list(&window, &loading, today, theme, detail);
 
         let keys = gtk::EventControllerKey::new();
@@ -149,25 +153,17 @@ impl History {
             let Some(root) = loading.parent().and_downcast::<gtk::Box>() else {
                 return;
             };
-            let (list, close, search) = match loaded {
+            let (list, search) = match loaded {
                 Ok((keek_root, state)) => {
                     let pane = ListPane::new(state, keek_root, today, theme, detail);
-                    let parts = (
-                        pane.root.clone(),
-                        pane.close.clone(),
-                        Some(pane.search.clone()),
-                    );
+                    let parts = (pane.root.clone(), Some(pane.search.clone()));
                     *history.pane.borrow_mut() = Some(pane);
                     parts
                 }
-                Err(message) => {
-                    let (pane, close) = history_list::failed(&message);
-                    (pane, close, None)
-                }
+                Err(message) => (history_list::failed(&message), None),
             };
             root.insert_child_after(&list, Some(&loading));
             root.remove(&loading);
-            close_on_click(&close, &window);
             if let Some(search) = search {
                 GtkWindowExt::set_focus(&window, Some(&search));
             }
@@ -186,6 +182,20 @@ impl History {
             eprintln!("{error}");
         }
     }
+}
+
+fn close_button() -> gtk::Button {
+    let close = gtk::Button::new();
+    close.set_child(Some(&super::footer_actions::close_cross()));
+    close.add_css_class("dismiss");
+    close.set_size_request(32, 32);
+    close.set_halign(gtk::Align::End);
+    close.set_valign(gtk::Align::Start);
+    close.set_margin_top(12);
+    close.set_margin_end(12);
+    close.set_tooltip_text(Some("Close History and go back (Esc)"));
+    close.update_property(&[gtk::accessible::Property::Label("Close")]);
+    close
 }
 
 fn close_on_click(close: &gtk::Button, window: &gtk::ApplicationWindow) {
